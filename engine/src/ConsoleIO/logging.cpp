@@ -58,16 +58,20 @@ void ConsoleIO::trim(std::string& str) {
 void ConsoleIO::ltrim(const std::string& str) {
 	std::string toReturn = str;
 	toReturn.erase(0, toReturn.find_first_not_of(" \t\n\r\f\v"));
+	return toReturn;
 }
 
 void ConsoleIO::rtrim(const std::string& str) {
 	std::string toReturn = str;
 	toReturn.erase(toReturn.find_last_not_of(" \t\n\r\f\v") + 1);
+	return toReturn;
 }
 
 void ConsoleIO::trim(const std::string& str) {
-	rtrim(str);
-	ltrim(str);
+	std::string toReturn = str;
+	rtrim(toReturn);
+	ltrim(toReturn);
+	return toReturn;
 }
 
 std::string ConsoleIO::get_log_timestamp()
