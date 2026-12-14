@@ -1,8 +1,14 @@
-#include <iostream>
-
+#include "ConsoleIO/Windows/winConsole.h"
+#include "Core/servicing.h"
+#include "ConsoleIO/logging.h"
 int main()
 {
-    std::cout << "Hello, Engine!\n";
-
-    return 0;
+	bool running = true;
+	ConsoleIO::Windows::WindowsConsole* console;
+	Core::Service::registerService(console);
+	console->startService();
+	while (running) {
+		Core::Service::performServices();
+		//ConsoleIO::log("Running", ELogType::INFO);
+	}
 }
