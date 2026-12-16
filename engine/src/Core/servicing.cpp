@@ -4,7 +4,6 @@
 
 using namespace Core;
 
-ServiceID Service::idCounter = 0;
 std::vector<std::unique_ptr<Service>> Service::services{};
 
 void Core::Service::performServices() {
@@ -13,7 +12,24 @@ void Core::Service::performServices() {
 	}
 }
 
-bool Service::unregisterService(ServiceID serviceID)
+void Core::Service::shutDownServices() {
+	ConsoleIO::log("Engine services shutdown commencing...", ConsoleIO::ELogType::INFO);
+	for (arrIdx i = 0; i < services.size(); i++) {
+		ConsoleIO::logFormatted("Now shutting down \"{}\"...", ConsoleIO::ELogType::INFO, services[i]->id.getString());
+		services[i]->shutDown();
+		ConsoleIO::logFormatted("{} successfully shutdown!", ConsoleIO::ELogType::INFO, services[i]->id.getString());
+	}
+	services.clear();
+	ConsoleIO::log("Engine services shutdown finished!", ConsoleIO::ELogType::INFO);
+}
+
+void Core::Service::requestShutDown() {
+	for (arrIdx i = 0; i < services.size(); i++) {
+		services[i]->startShutDown();
+	}
+}
+
+bool Service::unregisterService(StringID serviceID)
 {
 	arrIdx toUnregister = getServiceByID(serviceID);
 	if (toUnregister >= 0 && toUnregister < services.size()) {
@@ -32,7 +48,7 @@ void Service::stopService() {
 	running = false;
 }
 
-TimeMs Core::Service::getLastDuration() const
+StopWatch::TimeMs Core::Service::getLastDuration() const
 {
 	return lastDuration;
 }
@@ -50,7 +66,7 @@ void Service::performService_Internal() {
 	}
 }
 
-arrIdx Service::getServiceByID(ServiceID id)
+arrIdx Service::getServiceByID(StringID id)
 {
 	for (arrIdx i = 0; i < services.size(); i++) {
 		const Service* service = services[i].get();
@@ -58,6 +74,6 @@ arrIdx Service::getServiceByID(ServiceID id)
 			return i;
 		}
 	}
-	ConsoleIO::logFormatted("Could not get service by ID: {}", ELogType::ERROR_CRITICAL, id);
+	ConsoleIO::logFormatted("Could not get service by ID: \"{}\"", ConsoleIO::ELogType::ERROR_CRITICAL, id.getString());
 	return -1;
 }

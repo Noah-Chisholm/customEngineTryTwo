@@ -1,14 +1,20 @@
-#include "ConsoleIO/Windows/winConsole.h"
-#include "Core/servicing.h"
+#include "Core/engine.h"
 #include "ConsoleIO/logging.h"
+
+#include <exception>
+#include <cstdlib>
+
 int main()
 {
-	bool running = true;
-	ConsoleIO::Windows::WindowsConsole* console;
-	Core::Service::registerService(console);
-	console->startService();
-	while (running) {
-		Core::Service::performServices();
-		//ConsoleIO::log("Running", ELogType::INFO);
-	}
+    try {
+        Core::Engine::startEngine();
+        ConsoleIO::log("Engine successfully shutdown!\n", ConsoleIO::ELogType::INFO);
+
+        return EXIT_SUCCESS;
+    }
+    catch (const std::exception& e) {
+        ConsoleIO::log(e.what(), ConsoleIO::ELogType::ERROR_CRITICAL);
+
+        return EXIT_FAILURE;
+    }
 }

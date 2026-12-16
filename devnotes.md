@@ -101,17 +101,17 @@ These are suggestions rather than planned development tasks. Items can be moved 
 
 ### Identified Bugs
 
-- [ ] **Service destructor**
+- [x] **Service destructor** - Completed 12/15/2026
     - `Core::Service` does not currently declare a virtual destructor.
     - Derived services are owned through `std::unique_ptr<Service>`.
     - Deleting derived services through the base class without a virtual destructor results in undefined behavior.
 
-- [ ] **Math command subtraction**
+- [x] **Math command subtraction**
     - Subtraction initializes the result to zero and subtracts every supplied value.
     - For example, `math (10,2,3) Subtraction` produces -15 rather than the conventional result of 5.
     - Consider initializing from the first value, as multiplication and division currently do.
 
-- [ ] **Math command division by zero**
+- [x] **Math command division by zero**
     - Division currently does not validate whether a divisor is zero.
     - Consider producing an appropriate console error instead.
 
@@ -136,7 +136,7 @@ These are suggestions rather than planned development tasks. Items can be moved 
 
 ### Engine Loop
 
-- [ ] Implement a controlled way to shut down the engine.
+- [x] Implement a controlled way to shut down the engine.
     - The main loop currently runs indefinitely.
     - A console exit command could be useful initially.
 - [ ] Consider whether service intervals should eventually be based on elapsed time rather than the number of main loop iterations.
@@ -144,9 +144,9 @@ These are suggestions rather than planned development tasks. Items can be moved 
 
 ### Code Organization
 
-- [ ] Consider moving general string manipulation and numeric conversion utilities out of the logging system.
+- [x] Consider moving general string manipulation and numeric conversion utilities out of the logging system.
 - [ ] Consider extracting repeated parser diagnostic logging into a dedicated function.
-- [ ] Consider separating command-specific types from the general-purpose typing header as the engine grows.
+- [x] Consider separating command-specific types from the general-purpose typing header as the engine grows.
 
 ### Testing
 

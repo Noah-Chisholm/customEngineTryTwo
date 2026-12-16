@@ -1,6 +1,9 @@
 #include "ConsoleIO/console.h"
 #include "ConsoleIO/logging.h"
 #include "Core/typing.h"
+#include "Core/string.h"
+#include "Core/math.h"
+#include "Core/engine.h"
 
 #include <cctype>
 #include <utility>
@@ -8,7 +11,7 @@
 
 using namespace ConsoleIO;
 
-std::vector<SCommand> Console::registeredCommands{};
+std::vector<Command::SCommand> Console::registeredCommands{};
 
 Console::Console() {
 }
@@ -28,21 +31,21 @@ void Console::performService() {
 }
 
 void Console::registerCommands() {
-	SCommand helpCommand;
+	Command::SCommand helpCommand;
 	helpCommand.base = "help";
 	helpCommand.desc = "Displays the help screen.";
-	SCommandParam pageNum;
+	Command::SCommandParam pageNum;
 	pageNum.name = "Page Number";
 	pageNum.desc = "The page number to select, leave empty to get the number of valid pages.";
 	pageNum.optional = true;
 	pageNum.listable = false;
-	pageNum.type = EDataType::UINT;
+	pageNum.type = Command::EDataType::UINT;
 	helpCommand.params.push_back(pageNum);
 	helpCommand.toCall = COMMAND_CALLBACK_SIGNATURE {
 		uint32 pageNum = 0;
 		arrIdx maxPages = (registeredCommands.size() + HELP_PAGE_MAX_ENTRIES - 1) / HELP_PAGE_MAX_ENTRIES;
-		for (const SCommandArgument& arg : params) {
-			if (arg.name == "Page Number") pageNum = unpackCommandArgument<EDataType::UINT>(arg);
+		for (const Command::SCommandArgument& arg : params) {
+			if (arg.name == "Page Number") pageNum = unpackCommandArgument<Command::EDataType::UINT>(arg);
 		}
 		pageNum = std::min((arrIdx)pageNum, maxPages);
 		if (pageNum > 0) {
@@ -63,21 +66,21 @@ void Console::registerCommands() {
 		};
 	registerCommand(helpCommand);
 
-	SCommand exampleMathCommand;
+	Command::SCommand exampleMathCommand;
 	exampleMathCommand.base = "math";
-	//exampleMathCommand.desc = "This is a command to test the command parser." // Uncomment to make the warning about the missing desc go away.
-	SCommandParam valueList;
+	exampleMathCommand.desc = "This is a command to test the command parser."; // Uncomment to make the warning about the missing desc go away.
+	Command::SCommandParam valueList;
 	valueList.name = "Values";
 	valueList.desc = "The values to operate on.";
 	valueList.optional = false;
 	valueList.listable = true;
-	valueList.type = EDataType::FLOAT;
+	valueList.type = Command::EDataType::FLOAT;
 	exampleMathCommand.params.push_back(valueList);
-	SCommandParam operation;
+	Command::SCommandParam operation;
 	operation.name = "Operation";
 	operation.desc = "The operation to perform, default = Addition";
 	operation.optional = true;
-	operation.type = EDataType::ENUM;
+	operation.type = Command::EDataType::ENUM;
 	static constexpr std::string_view operationOptions[] = {
 		"Addition",
 		"Multiplication",
@@ -96,9 +99,9 @@ void Console::registerCommands() {
 			div
 		};
 		EOperation operation = EOperation::add;
-		for (const SCommandArgument& arg : params) {
-			if (arg.name == "Values") values = unpackCommandArgumentList<EDataType::FLOAT>(arg);
-			else if (arg.name == "Operation") operation = static_cast<EOperation>(unpackCommandArgument<EDataType::ENUM>(arg));
+		for (const Command::SCommandArgument& arg : params) {
+			if (arg.name == "Values") values = unpackCommandArgumentList<Command::EDataType::FLOAT>(arg);
+			else if (arg.name == "Operation") operation = static_cast<EOperation>(unpackCommandArgument<Command::EDataType::ENUM>(arg));
 		}
 		float result = 0.0f;
 		switch (operation)
@@ -122,8 +125,15 @@ void Console::registerCommands() {
 			break;
 		}
 		case EOperation::sub: {
+			bool first = true;
 			for (const float& f : values) {
-				result -= f;
+				if (first) {
+					result = f;
+					first = false;
+				}
+				else {
+					result -= f;
+				}
 			}
 			break;
 		}
@@ -135,6 +145,10 @@ void Console::registerCommands() {
 					first = false;
 				}
 				else {
+					if (Core::Math::floatingPointEqual(f, 0.0f)) {
+						ConsoleIO::log("Result = NaN", ELogType::INFO);
+						return;
+					}
 					result /= f;
 				}
 			}
@@ -146,6 +160,22 @@ void Console::registerCommands() {
 		ConsoleIO::logFormatted("Result = {}", ELogType::INFO, result);
 	};
 	registerCommand(exampleMathCommand);
+	Command::SCommand exitCommand;
+	exitCommand.base = "exit";
+	exitCommand.desc = "Quits the engine safely.";
+	exitCommand.toCall = COMMAND_CALLBACK_SIGNATURE{
+		Core::Engine::requestShutDown();
+	};
+	registerCommand(exitCommand);
+}
+
+void ConsoleIO::Console::shutDown() {
+	registeredCommands.clear();
+}
+
+void ConsoleIO::Console::startShutDown() {
+	parserState = EState::stop;
+	stopService();
 }
 
 void Console::handleCommand() {
@@ -156,46 +186,33 @@ void Console::handleCommand() {
 	arrIdx inputBufPos = 0;
 	arrIdx curCommandPos = 0;
 	arrIdx curParamIdx = 0;
-	const SCommand* toExecute = nullptr;
-	const SCommandParam* curParam = nullptr;
-	std::vector<SCommandArgument> params;
+	const Command::SCommand* toExecute = nullptr;
+	const Command::SCommandParam* curParam = nullptr;
+	std::vector<Command::SCommandArgument> params;
 	bool insideString = false;
 	bool insideList = false;
-	enum EState {
-		parseCmd,
-		cmdFound,
-		baseFound,
-		commandNotRegistered,
-		gatherParams,
-		execute,
-		extractParam,
-		paramFound,
-		reset,
-		stop,
-	};
-	EState state = parseCmd;
-	while (state != stop) {
-		switch (state)
+	while (parserState != stop) {
+		switch (parserState)
 		{
 		case parseCmd: { // parse a command until \\n
 			if (inputBufPos < inputBuf.size()) {
 				char read = inputBuf[inputBufPos++];
 				if (read == '\n') {
-					trim(curCommand);
-					if (curCommand.empty()) state = reset;
-					else state = cmdFound;
+					Core::String::trim(curCommand);
+					if (curCommand.empty()) parserState = reset;
+					else parserState = cmdFound;
 				}
 				else {
 					curCommand += read;
 				}
 			}
 			else {
-				trim(curCommand);
+				Core::String::trim(curCommand);
 				if (curCommand.empty()) {
-					state = stop;
+					parserState = stop;
 				}
 				else {
-					state = cmdFound;
+					parserState = cmdFound;
 				}
 			}
 			break;
@@ -204,24 +221,24 @@ void Console::handleCommand() {
 			if (curCommandPos < curCommand.size()) {
 				char read = curCommand[curCommandPos++];
 				if (std::isspace(static_cast<unsigned char>(read))) {
-					state = baseFound;
+					parserState = baseFound;
 				}
 				else {
 					curBase += read;
 				}
 			}
 			else {
-				state = baseFound;
+				parserState = baseFound;
 			}
 			break;
 		}
 		case baseFound: {
-			state = commandNotRegistered;
+			parserState = commandNotRegistered;
 
-			for (const SCommand& cmdTemplate : registeredCommands) {
+			for (const Command::SCommand& cmdTemplate : registeredCommands) {
 				if (cmdTemplate.base == curBase) {
 					toExecute = &cmdTemplate;
-					state = gatherParams;
+					parserState = gatherParams;
 					break;
 				}
 			}
@@ -229,7 +246,7 @@ void Console::handleCommand() {
 		}
 		case gatherParams: {
 			if (toExecute->params.size() == 0) {
-				state = execute;
+				parserState = execute;
 			}
 			else {
 				if (curParamIdx < toExecute->params.size()) {
@@ -242,10 +259,10 @@ void Console::handleCommand() {
 						std::isspace(static_cast<unsigned char>(curCommand[curCommandPos]))) {
 						++curCommandPos;
 					}
-					state = extractParam;
+					parserState = extractParam;
 				}
 				else {
-					state = execute;
+					parserState = execute;
 				}
 			}
 			break;
@@ -254,7 +271,7 @@ void Console::handleCommand() {
 			if (curCommandPos < curCommand.size()) {
 				char read = curCommand[curCommandPos++];
 				if (std::isspace(static_cast<unsigned char>(read)) && !insideString && !insideList) {
-					state = paramFound;
+					parserState = paramFound;
 				}
 				else {
 					if (read == '"') insideString = !insideString;
@@ -268,29 +285,29 @@ void Console::handleCommand() {
 			else {
 				if (curParamStr.empty()) {
 					if (curParam->optional) {
-						state = execute;
+						parserState = execute;
 					}
 					else {
 						ConsoleIO::logFormatted("Not enough params to execute: {}", ELogType::ERROR_LOW, toExecute->usageString());
-						state = reset;
+						parserState = reset;
 					}
 				}
 				else {
-					state = paramFound;
+					parserState = paramFound;
 				}
 			}
 			break;
 		}
 		case paramFound: {
-			CommandArgument toAdd;
+			Command::CommandArgument toAdd;
 			if (curParam->listable) {
 				if (curParamStr.size() < 2 || curParamStr[0] != '(' || !curParamStr.ends_with(')')) {
 					ConsoleIO::logFormatted("{} expected a list: {}", ELogType::ERROR_LOW, curParam->name, curParam->usage());
-					state = reset;
+					parserState = reset;
 				}
 				else {
-					std::vector<CommandValue> listValues;
-					CommandValue listValue;
+					std::vector<Command::CommandValue> listValues;
+					Command::CommandValue listValue;
 					std::string curValue = "";
 					arrIdx curParamStrPos = 1;
 					bool insideListString = false;
@@ -302,13 +319,13 @@ void Console::handleCommand() {
 							break;
 						}
 						if (curChar == ',' && !insideListString) {
-							trim(curValue);
+							Core::String::trim(curValue);
 							int8 result = makeCommandArg(listValue, curValue, curParam);
 							if (result <= 0) {
 								if (result == -1) {
-									ConsoleIO::logFormatted("Internal command parsing error, unhandled command parameter data type. Command parser dump: {{\n\tstate: {},\n\tinputBuf: {},\n\tcurCommand: {},\n\tcurBase: {},\n\tinputBufPos: {},\n\tcurCommandPos: {}\n\ttoExecute: {},\n\tcollectedParams: Not implemented\n}}", ELogType::ERROR_MEDIUM, static_cast<int>(state), inputBuf, curCommand, curBase, inputBufPos, curCommandPos, !toExecute ? "NULL" : toExecute->dump());
+									ConsoleIO::logFormatted("Internal command parsing error, unhandled command parameter data type. Command parser dump: {{\n\tparserState: {},\n\tinputBuf: {},\n\tcurCommand: {},\n\tcurBase: {},\n\tinputBufPos: {},\n\tcurCommandPos: {}\n\ttoExecute: {},\n\tcollectedParams: Not implemented\n}}", ELogType::ERROR_MEDIUM, static_cast<int>(parserState), inputBuf, curCommand, curBase, inputBufPos, curCommandPos, !toExecute ? "NULL" : toExecute->dump());
 								}
-								state = reset;
+								parserState = reset;
 								break;
 							}
 							listValues.push_back(listValue);
@@ -319,19 +336,19 @@ void Console::handleCommand() {
 							curValue += curChar;
 						}
 					}
-					if (state == reset) break;
+					if (parserState == reset) break;
 					if (!listClosed || curParamStrPos != curParamStr.size()) {
 						ConsoleIO::logFormatted("{} expected a complete list: {}", ELogType::ERROR_LOW, curParam->name, curParam->usage());
-						state = reset;
+						parserState = reset;
 						break;
 					}
-					trim(curValue);
+					Core::String::trim(curValue);
 					int8 result = makeCommandArg(listValue, curValue, curParam);
 					if (result <= 0) {
 						if (result == -1) {
-							ConsoleIO::logFormatted("Internal command parsing error, unhandled command parameter data type. Command parser dump: {{\n\tstate: {},\n\tinputBuf: {},\n\tcurCommand: {},\n\tcurBase: {},\n\tinputBufPos: {},\n\tcurCommandPos: {}\n\ttoExecute: {},\n\tcollectedParams: Not implemented\n}}", ELogType::ERROR_MEDIUM, static_cast<int>(state), inputBuf, curCommand, curBase, inputBufPos, curCommandPos, !toExecute ? "NULL" : toExecute->dump());
+							ConsoleIO::logFormatted("Internal command parsing error, unhandled command parameter data type. Command parser dump: {{\n\tparserState: {},\n\tinputBuf: {},\n\tcurCommand: {},\n\tcurBase: {},\n\tinputBufPos: {},\n\tcurCommandPos: {}\n\ttoExecute: {},\n\tcollectedParams: Not implemented\n}}", ELogType::ERROR_MEDIUM, static_cast<int>(parserState), inputBuf, curCommand, curBase, inputBufPos, curCommandPos, !toExecute ? "NULL" : toExecute->dump());
 						}
-						state = reset;
+						parserState = reset;
 					}
 					else {
 						listValues.push_back(listValue);
@@ -341,32 +358,32 @@ void Console::handleCommand() {
 				}
 			}
 			else {
-				CommandValue valueToAdd;
+				Command::CommandValue valueToAdd;
 				int8 result = makeCommandArg(valueToAdd, curParamStr, curParam);
 				if (result <= 0) {
 					if (result == -1) {
-						ConsoleIO::logFormatted("Internal command parsing error, unhandled command parameter data type. Command parser dump: {{\n\tstate: {},\n\tinputBuf: {},\n\tcurCommand: {},\n\tcurBase: {},\n\tinputBufPos: {},\n\tcurCommandPos: {}\n\ttoExecute: {},\n\tcollectedParams: Not implemented\n}}", ELogType::ERROR_MEDIUM, static_cast<int>(state), inputBuf, curCommand, curBase, inputBufPos, curCommandPos, !toExecute ? "NULL" : toExecute->dump());
+						ConsoleIO::logFormatted("Internal command parsing error, unhandled command parameter data type. Command parser dump: {{\n\tparserState: {},\n\tinputBuf: {},\n\tcurCommand: {},\n\tcurBase: {},\n\tinputBufPos: {},\n\tcurCommandPos: {}\n\ttoExecute: {},\n\tcollectedParams: Not implemented\n}}", ELogType::ERROR_MEDIUM, static_cast<int>(parserState), inputBuf, curCommand, curBase, inputBufPos, curCommandPos, !toExecute ? "NULL" : toExecute->dump());
 					}
-					state = reset;
+					parserState = reset;
 				}
 				toAdd = valueToAdd;
 			}
-			if (state == reset) break;
-			SCommandArgument wrappedToAdd;
+			if (parserState == reset) break;
+			Command::SCommandArgument wrappedToAdd;
 			wrappedToAdd.data = std::move(toAdd);
 			wrappedToAdd.name = curParam->name;
 			params.push_back(std::move(wrappedToAdd));
-			state = gatherParams;
+			parserState = gatherParams;
 			break;
 		}
 		case execute: {
-			toExecute->toCall(std::span<const SCommandArgument>(params), toExecute);
-			state = reset;
+			parserState = reset;
+			toExecute->toCall(std::span<const Command::SCommandArgument>(params), toExecute);
 			break;
 		}
 		case commandNotRegistered: {
 			ConsoleIO::logFormatted("Could not find command \"{}\"", ELogType::WARNING_LOW, curBase);
-			state = reset;
+			parserState = reset;
 			break;
 		}
 		case reset: {
@@ -380,20 +397,21 @@ void Console::handleCommand() {
 			params.clear();
 			insideString = false;
 			insideList = false;
-			state = parseCmd;
+			parserState = parseCmd;
 			break;
 		}
 		default:
-			ConsoleIO::logFormatted("Internal command parsing error, unhandled state machine state. Command parser dump: {{\n\tstate: {},\n\tinputBuf: {},\n\tcurCommand: {},\n\tcurBase: {},\n\tinputBufPos: {},\n\tcurCommandPos: {}\n\ttoExecute: {},\n\tcollectedParams: Not implemented\n}}", ELogType::ERROR_MEDIUM, static_cast<int>(state), inputBuf, curCommand, curBase, inputBufPos, curCommandPos, !toExecute ? "NULL" : toExecute->dump());
-			state = reset;
+			ConsoleIO::logFormatted("Internal command parsing error, unhandled parserState machine parserState. Command parser dump: {{\n\tparserState: {},\n\tinputBuf: {},\n\tcurCommand: {},\n\tcurBase: {},\n\tinputBufPos: {},\n\tcurCommandPos: {}\n\ttoExecute: {},\n\tcollectedParams: Not implemented\n}}", ELogType::ERROR_MEDIUM, static_cast<int>(parserState), inputBuf, curCommand, curBase, inputBufPos, curCommandPos, !toExecute ? "NULL" : toExecute->dump());
+			parserState = reset;
 		}
 	}
 	inputBuf = "";
+	parserState = parseCmd;
 }
 
-void Console::registerCommand(SCommand toRegister, bool replaceExisting) {
-	ConsoleIO::trim(toRegister.base);
-	ConsoleIO::trim(toRegister.desc);
+void Console::registerCommand(Command::SCommand toRegister, bool replaceExisting) {
+	Core::String::trim(toRegister.base);
+	Core::String::trim(toRegister.desc);
 	if (toRegister.base.empty()) {
 		ConsoleIO::log("Cannot register a command when the base is empty! Registered commands unchanged.", ELogType::ERROR_LOW);
 		return;
@@ -410,8 +428,8 @@ void Console::registerCommand(SCommand toRegister, bool replaceExisting) {
 	}
 
 	bool seenOptional = false;
-	for (const SCommandParam& p : toRegister.params) {
-		if (p.type == EDataType::UNINITILIZED) {
+	for (const Command::SCommandParam& p : toRegister.params) {
+		if (p.type == Command::EDataType::UNINITILIZED) {
 			ConsoleIO::log("Parameter type was UNINITILIZED, parameters must have a type. Registered commands unchanged.", ELogType::ERROR_HIGH);
 			return;
 		}
@@ -424,7 +442,7 @@ void Console::registerCommand(SCommand toRegister, bool replaceExisting) {
 				return;
 			}
 		}
-		if (p.type == EDataType::ENUM && p.enumOptions.size() == 0) {
+		if (p.type == Command::EDataType::ENUM && p.enumOptions.size() == 0) {
 			ConsoleIO::log("Parameters of type ENUM must have at least one enum option. Registered commands unchanged.", ELogType::ERROR_LOW);
 			return;
 		}
@@ -449,118 +467,118 @@ void Console::registerCommand(SCommand toRegister, bool replaceExisting) {
 	}
 }
 
-int8 ConsoleIO::Console::makeCommandArg(CommandValue& toPopulate, const std::string& paramStr, const SCommandParam* paramData) {
+int8 ConsoleIO::Console::makeCommandArg(Command::CommandValue& toPopulate, const std::string& paramStr, const Command::SCommandParam* paramData) {
 	switch (paramData->type)
 	{
-	case EDataType::FLOAT: {
+	case Command::EDataType::FLOAT: {
 		float toParse = 0;
-		if (!ConsoleIO::stringToNum(paramStr, toParse)) {
+		if (!Core::String::stringToNum(paramStr, toParse)) {
 			ConsoleIO::logFormatted("{} expected a float got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
-		toPopulate.emplace<static_cast<arrIdx>(EDataType::FLOAT)>(toParse);
+		toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::FLOAT)>(toParse);
 		return true;
 	}
-	case EDataType::DOUBLE: {
+	case Command::EDataType::DOUBLE: {
 		double toParse = 0;
-		if (!ConsoleIO::stringToNum(paramStr, toParse)) {
+		if (!Core::String::stringToNum(paramStr, toParse)) {
 			ConsoleIO::logFormatted("{} expected a double got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
-		toPopulate.emplace<static_cast<arrIdx>(EDataType::DOUBLE)>(toParse);
+		toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::DOUBLE)>(toParse);
 		return true;
 	}
-	case EDataType::BYTE: {
+	case Command::EDataType::BYTE: {
 		int8 toParse = 0;
-		if (!ConsoleIO::stringToNum(paramStr, toParse)) {
+		if (!Core::String::stringToNum(paramStr, toParse)) {
 			ConsoleIO::logFormatted("{} expected a byte got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
-		toPopulate.emplace<static_cast<arrIdx>(EDataType::BYTE)>(toParse);
+		toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::BYTE)>(toParse);
 		return true;
 	}
-	case EDataType::UBYTE: {
+	case Command::EDataType::UBYTE: {
 		uint8 toParse = 0;
-		if (!ConsoleIO::stringToNum(paramStr, toParse)) {
+		if (!Core::String::stringToNum(paramStr, toParse)) {
 			ConsoleIO::logFormatted("{} expected an unsigned byte got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
-		toPopulate.emplace<static_cast<arrIdx>(EDataType::UBYTE)>(toParse);
+		toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::UBYTE)>(toParse);
 		return true;
 	}
-	case EDataType::HALFWORD: {
+	case Command::EDataType::HALFWORD: {
 		int16 toParse = 0;
-		if (!ConsoleIO::stringToNum(paramStr, toParse)) {
+		if (!Core::String::stringToNum(paramStr, toParse)) {
 			ConsoleIO::logFormatted("{} expected a short got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
-		toPopulate.emplace<static_cast<arrIdx>(EDataType::HALFWORD)>(toParse);
+		toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::HALFWORD)>(toParse);
 		return true;
 	}
-	case EDataType::UHALFWORD: {
+	case Command::EDataType::UHALFWORD: {
 		uint16 toParse = 0;
-		if (!ConsoleIO::stringToNum(paramStr, toParse)) {
+		if (!Core::String::stringToNum(paramStr, toParse)) {
 			ConsoleIO::logFormatted("{} expected an unsigned short got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
-		toPopulate.emplace<static_cast<arrIdx>(EDataType::UHALFWORD)>(toParse);
+		toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::UHALFWORD)>(toParse);
 		return true;
 	}
-	case EDataType::INT: {
+	case Command::EDataType::INT: {
 		int32 toParse = 0;
-		if (!ConsoleIO::stringToNum(paramStr, toParse)) {
+		if (!Core::String::stringToNum(paramStr, toParse)) {
 			ConsoleIO::logFormatted("{} expected an int got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
-		toPopulate.emplace<static_cast<arrIdx>(EDataType::INT)>(toParse);
+		toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::INT)>(toParse);
 		return true;
 	}
-	case EDataType::UINT: {
+	case Command::EDataType::UINT: {
 		uint32 toParse = 0;
-		if (!ConsoleIO::stringToNum(paramStr, toParse)) {
+		if (!Core::String::stringToNum(paramStr, toParse)) {
 			ConsoleIO::logFormatted("{} expected an unsigned int got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
-		toPopulate.emplace<static_cast<arrIdx>(EDataType::UINT)>(toParse);
+		toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::UINT)>(toParse);
 		return true;
 	}
-	case EDataType::LONG: {
+	case Command::EDataType::LONG: {
 		int64 toParse = 0;
-		if (!ConsoleIO::stringToNum(paramStr, toParse)) {
+		if (!Core::String::stringToNum(paramStr, toParse)) {
 			ConsoleIO::logFormatted("{} expected a long got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
-		toPopulate.emplace<static_cast<arrIdx>(EDataType::LONG)>(toParse);
+		toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::LONG)>(toParse);
 		return true;
 	}
-	case EDataType::ULONG: {
+	case Command::EDataType::ULONG: {
 		uint64 toParse = 0;
-		if (!ConsoleIO::stringToNum(paramStr, toParse)) {
+		if (!Core::String::stringToNum(paramStr, toParse)) {
 			ConsoleIO::logFormatted("{} expected an unsigned long got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
-		toPopulate.emplace<static_cast<arrIdx>(EDataType::ULONG)>(toParse);
+		toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::ULONG)>(toParse);
 		return true;
 	}
-	case EDataType::ENUM: {
+	case Command::EDataType::ENUM: {
 		for (arrIdx i = 0; i < paramData->enumOptions.size(); i++) {
 			const std::string_view option = paramData->enumOptions[i];
 			if (option == paramStr) {
 				// Enum values are zero-based indices stored as uint64.
-				toPopulate.emplace<static_cast<arrIdx>(EDataType::ENUM)>(i);
+				toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::ENUM)>(i);
 				return true;
 			}
 		}
 		ConsoleIO::logFormatted("{} expected an enum in Values: {{{}}} and got {}", ELogType::ERROR_LOW, paramData->name, paramData->enumValues(), paramStr);
 		return false;
 	}
-	case EDataType::STRING: {
+	case Command::EDataType::STRING: {
 		if (paramStr.size() < 2 || paramStr[0] != '\"' || !paramStr.ends_with('\"')) {
 			ConsoleIO::logFormatted("{} expected a quoted string got {}", ELogType::ERROR_LOW, paramData->name, paramStr);
 			return false;
 		}
 		else {
-			toPopulate.emplace<static_cast<arrIdx>(EDataType::STRING)>(paramStr.substr(1, paramStr.size() - 2));
+			toPopulate.emplace<static_cast<arrIdx>(Command::EDataType::STRING)>(paramStr.substr(1, paramStr.size() - 2));
 		}
 		return true;
 	}

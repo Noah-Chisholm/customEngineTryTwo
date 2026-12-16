@@ -29,7 +29,7 @@ bool WindowsConsole::populateInputBuf()
 	return cmdAcquired;
 }
 
-ECharacterType WindowsConsole::isSpecial(int32 toCheck)
+ConsoleIO::Console::ECharacterType WindowsConsole::isSpecial(int32 toCheck)
 {
 	if ((toCheck < 'A' || toCheck > 'Z') && (toCheck < 'a' || toCheck > 'z') && (toCheck < '0' || toCheck > '9') && (toCheck != '\n' && toCheck != '\r' && toCheck != ' ' && toCheck != '(' && toCheck != ')' && toCheck != ',' && toCheck != '\"' && toCheck != '.' && toCheck != '-')) {
 		return ECharacterType::UNHANDLED;

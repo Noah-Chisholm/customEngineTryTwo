@@ -6,3 +6,4 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 project(customEngine LANGUAGES CXX)
 
 add_subdirectory(engine)
+add_subdirectory(HashingExperiments)
