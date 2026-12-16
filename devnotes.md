@@ -1,6 +1,48 @@
 # Developer notes and log
 
 
+## 12/15/2026
+
+I ended up spending another day on the foundational systems rather than moving on to rendering. I implemented StringID, reorganized the existing utilities, and added a controlled way to shut down the engine.
+
+### StringID and Hashing Experiments
+
+I wanted a way to identify things by name without storing and comparing an entire string in every object. The first use is engine services. I took inspiration from Unreal's FName, but decided to keep my implementation case-sensitive and use a 64-bit FNV-1a hash.
+
+I spent some time investigating how FNV offset bases are generated and made a separate HashingExperiments module. I generated my own offset basis (1657729940568214861) and kept the standard prime (1099511628211). The utility can generate offsets, hash individual strings, and test for collisions. I ran an experiment against 100 million distinct generated strings and didn't encounter a collision. That doesn't prove the hash is collision-free, and the experiment doesn't test the engine's collision resolution.
+
+Originally I considered throwing on a collision, then using an extra collision index. I decided to use linear probing instead so I could keep StringID's eight-byte representation. The registry compares the original strings; repeated strings reuse their identifiers, and differing strings probe successive identifiers. Zero is reserved for uninitialized IDs. I ran into variable shadowing and a failure to retain the resolved ID in the initial version, which I corrected by returning the resolved identifier from the registration function. I also made string retrieval const-correct and non-inserting and added an initialization check.
+
+The registry retains the original strings, and resolved IDs may depend on registration order if collisions occur. I'll need to consider that when implementing persistent project or asset data. Compile-time hashing is not something I intend to support.
+
+I also cleaned up the experiment's naming, output formatting, progress calculation, and collision reporting. It continues after a collision now, and CMake excludes it from the default build while leaving it available as an explicit target.
+
+### Services and Engine Lifecycle
+
+I migrated services from sequential IDs to named StringIDs and added duplicate detection. Failed duplicate registration returns an uninitialized ID and nulls the supplied pointer. I added a virtual Service destructor because the registry owns derived objects through unique pointers to the base class, and initialized the execution duration to zero.
+
+I moved the main loop into a dedicated static Engine class rather than having a constructor enter a blocking loop. The entry point now handles standard C++ exceptions and returns an appropriate process exit code. Startup checks that the console was registered successfully.
+
+### Shutdown
+
+I added the exit command, but my initial shutdown implementation destroyed the command registry and the console while its command parser was still executing. When the callback returned, the parser was accessing a destroyed object. I saw invalid parser state values, string length exceptions, and a Windows access violation.
+
+This was a useful lesson about object lifetime: unique pointers correctly destroy objects, but that doesn't mean I'm destroying them at a safe point. I separated shutdown into a request phase and a cleanup phase. A request notifies services through startShutDown(); the console stops the parser and service. The actual cleanup happens after the service execution pass returns, at which point the command registry and owned services can be destroyed.
+
+I also corrected a shutdown guard that was accidentally preventing final shutdown after a request. The entry point attempts the two shutdown phases when catching a standard exception. Direct shutdown still needs to be called only at a safe point, and cleanup failures will need further consideration later.
+
+### Code Organization and Math
+
+I separated command-specific types and implementation into ConsoleIO::Command, moved string manipulation and conversion into Core::String, and moved logging, character classification and time measurement types to their associated scopes. The const trimming overloads return the modified string, and numeric conversion uses from_chars without implicit trimming. I added absolute and relative floating-point comparison utilities under Core::Math.
+
+The math command now initializes subtraction with the first supplied value. I added a zero-divisor check, initially using a floating-point tolerance but changing it to an exact zero comparison so that small nonzero divisors aren't rejected.
+
+### Development Process
+
+I made a commit for the main implementation before finishing follow-up corrections. I still tend to implement most of the simpler AI review suggestions, which can delay a checkpoint. I want to limit normal reviews to an initial review, a follow-up, and a final verification of blocking problems. Other suggestions can go into AI Suggestions for later.
+
+I also want completion dates to indicate that a checked-off task has been reviewed and acknowledged. Documentation should be updated when the checkpoint is finished rather than during the review cycle. I want to keep moving toward window management and rendering instead of continuously refining the console and utilities.
+
 ## 12/14/2026
 
 I got a little excited about finishing the console system today and forgot to write a dev log entry before getting started. I also ended up putting most of today's work into one large commit, which is something I want to get better about.
@@ -99,21 +141,20 @@ This section contains bugs, potential issues, and improvements identified by AI 
 
 These are suggestions rather than planned development tasks. Items can be moved into the Active TODOs section if I decide to address them.
 
+Completion dates indicate that the implementation has been reviewed and acknowledged, not necessarily independently built or runtime-tested.
+
 ### Identified Bugs
 
 - [x] **Service destructor** - Completed 12/15/2026
-    - `Core::Service` does not currently declare a virtual destructor.
-    - Derived services are owned through `std::unique_ptr<Service>`.
-    - Deleting derived services through the base class without a virtual destructor results in undefined behavior.
+    - Derived services were owned through `std::unique_ptr<Service>` without a virtual base destructor.
+    - Added a public virtual defaulted destructor to `Core::Service`.
 
-- [x] **Math command subtraction**
-    - Subtraction initializes the result to zero and subtracts every supplied value.
-    - For example, `math (10,2,3) Subtraction` produces -15 rather than the conventional result of 5.
-    - Consider initializing from the first value, as multiplication and division currently do.
+- [x] **Math command subtraction** - Completed 12/15/2026
+    - Previously subtracted every supplied value from zero.
+    - Now initializes from the first value; `math (10,2,3) Subtraction` should produce 5.
 
-- [x] **Math command division by zero**
-    - Division currently does not validate whether a divisor is zero.
-    - Consider producing an appropriate console error instead.
+- [x] **Math command division by zero** - Completed 12/15/2026
+    - Added exact zero-divisor detection and early return with a NaN result message, avoiding tolerance-based rejection of small nonzero divisors.
 
 ### Console IO Improvements
 
@@ -132,21 +173,52 @@ These are suggestions rather than planned development tasks. Items can be moved 
     - Unregistering a service may leave commands containing callbacks that reference the destroyed service.
 - [ ] Review command registry modifications during command execution.
     - Adding or replacing commands from a callback could invalidate references to registered commands.
-- [ ] Initialize service execution duration before the service's first execution.
+- [x] Initialize service execution duration before the service's first execution. - Completed 12/15/2026
+    - Value-initialized `lastDuration`.
+- [x] Prevent duplicate service identifiers. - Completed 12/15/2026
+    - Rejects duplicate StringIDs, returns an uninitialized identifier and nulls the output pointer.
+- [ ] Consider deferred service unregistration to prevent destruction of active services.
+- [ ] Review registration exception safety, including partially registered callbacks and output pointers.
 
 ### Engine Loop
 
-- [x] Implement a controlled way to shut down the engine.
-    - The main loop currently runs indefinitely.
-    - A console exit command could be useful initially.
+- [x] Implement a controlled way to shut down the engine. - Completed 12/15/2026
+    - Added the static Engine class, exit command and two-phase shutdown. Services prepare to stop before final destruction after the active service pass.
+    - Corrected the original use-after-free and the subsequent shutdown guard regression.
+- [x] Handle failed console registration at engine startup. - Completed 12/15/2026
+    - Throws a runtime exception rather than entering the loop without a successfully registered console.
+- [ ] Improve exception-safe shutdown as more services are introduced.
+    - The entry point attempts cleanup on standard exceptions; consider exceptions from cleanup hooks, safe direct shutdown boundaries and dependency-aware shutdown ordering.
 - [ ] Consider whether service intervals should eventually be based on elapsed time rather than the number of main loop iterations.
 - [ ] Review CPU usage from the unrestricted main loop once additional services are introduced.
 
 ### Code Organization
 
-- [x] Consider moving general string manipulation and numeric conversion utilities out of the logging system.
+- [x] Consider moving general string manipulation and numeric conversion utilities out of the logging system. - Completed 12/15/2026
+    - Moved these functions to dedicated Core::String files.
 - [ ] Consider extracting repeated parser diagnostic logging into a dedicated function.
-- [x] Consider separating command-specific types from the general-purpose typing header as the engine grows.
+- [x] Consider separating command-specific types from the general-purpose typing header as the engine grows. - Completed 12/15/2026
+    - Moved types and implementations to ConsoleIO::Command and aligned the source and header directories.
+- [ ] Consider distinct names for mutating and non-mutating trim functions, since overload selection depends on constness.
+- [ ] Periodically review direct standard library header dependencies.
+
+### StringID
+
+- [x] Resolve collisions without terminating the engine. - Completed 12/15/2026
+    - Linear probing reuses identical strings and resolves different strings to distinct IDs; zero is reserved, including during wraparound.
+- [x] Prevent StringID lookup from modifying the registry. - Completed 12/15/2026
+    - `getString()` uses a const non-inserting lookup and returns an empty view for missing IDs.
+- [ ] Consider serialization of original strings or string tables rather than relying on order-dependent resolved IDs.
+- [ ] Revisit registry memory usage and synchronization if larger systems or concurrent registration are introduced.
+
+### Development Utilities
+
+- [x] Exclude hashing experiments from the default build. - Completed 12/15/2026
+    - Added CMake `EXCLUDE_FROM_ALL`.
+- [x] Correct experiment naming, stream formatting and collision-test progress. - Completed 12/15/2026
+    - Corrected the FNV-1a function and menu names, restored decimal formatting, enforced a minimum before calculating the threshold, and continued testing after collisions.
+- [ ] Convert characters to unsigned char before calling `std::tolower()` in the experiment.
+- [ ] Document that the collision counter counts repeated hashes rather than all colliding pairs.
 
 ### Testing
 
@@ -159,6 +231,9 @@ These are suggestions rather than planned development tasks. Items can be moved 
     - Quoted strings
     - Multiple commands in a single input buffer
     - Recovery after invalid commands
+- [ ] Consider automated StringID tests for repeated registration, case sensitivity, forced collisions, invalid IDs and wraparound.
+- [ ] Consider automated lifecycle tests for duplicate registration, startup failure, normal and repeated shutdown, and exception-driven cleanup.
+- [ ] Consider floating-point comparison tests for small and large values, infinity and NaN.
 
 ## Active TODOs
 
@@ -170,9 +245,9 @@ These are suggestions rather than planned development tasks. Items can be moved 
     - Avoid needing to manually add characters every time a new console feature requires them.
 
 - [x] **Const string trimming overloads** - Completed 12/14/2026
-    - The const overloads of `ltrim()`, `rtrim()`, and `trim()` do not return the modified string.
-    - They currently have no observable effect.
-    - `stringToNum()` calls one of these overloads, so its intended trimming does not occur.
+    - Previously the const overloads did not return the modified string.
+    - Corrected the non-mutating overloads to return trimmed strings and subsequently moved the utilities into Core::String on 12/15/2026.
+    - Numeric conversion now operates on the supplied text with trimming performed separately where necessary.
 
 ### Development Workflow
 
@@ -184,6 +259,10 @@ These are suggestions rather than planned development tasks. Items can be moved 
     - Record important implementation decisions and things learned.
     - Don't necessarily wait until everything is finished.
 - [ ] Keep the README updated as implemented systems become more established.
+- [ ] Follow a bounded review workflow.
+    - Initial review, follow-up review, and final verification limited to significant blockers.
+    - Record nonessential improvements under AI Suggestions and update documentation after the checkpoint is complete.
+    - Use completion dates as review acknowledgment.
 
 ## Timeline
 
