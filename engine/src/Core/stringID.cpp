@@ -1,8 +1,5 @@
 #include "Core/stringID.h"
 
-#include <tuple>
-#include <stdexcept>
-
 using namespace Core;
 
 StringID::StringID(std::string_view text) : id(registerText(hashText(text), text)) {
@@ -36,12 +33,21 @@ StringID::hashID StringID::hashText(std::string_view toHash) {
     return hash;
 }
 
-std::string_view Core::StringID::getString()
-{
-    return idMap[id];
+std::string_view Core::StringID::getString() const {
+    auto it = idMap.find(id);
+
+    if (it == idMap.end())
+        return {};
+
+    return it->second;
 }
 
 bool Core::StringID::operator==(const StringID& other) const
 {
     return id == other.id;
+}
+
+bool Core::StringID::isInitilized() const
+{
+    return id != 0;
 }

@@ -14,7 +14,8 @@ int main()
     }
     catch (const std::exception& e) {
         ConsoleIO::log(e.what(), ConsoleIO::ELogType::ERROR_CRITICAL);
-
+        Core::Engine::requestShutDown();
+        Core::Engine::shutDownEngine();
         return EXIT_FAILURE;
     }
 }

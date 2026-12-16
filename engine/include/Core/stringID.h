@@ -16,9 +16,11 @@ namespace Core {
 
         static hashID hashText(std::string_view toHash);
 
-        std::string_view getString();
+        std::string_view getString() const;
 
         bool operator==(const StringID& other) const;
+
+        bool isInitilized() const;
     private:
         static hashID registerText(hashID id, std::string_view text);
 

@@ -32,7 +32,7 @@ void Core::Service::requestShutDown() {
 bool Service::unregisterService(StringID serviceID)
 {
 	arrIdx toUnregister = getServiceByID(serviceID);
-	if (toUnregister >= 0 && toUnregister < services.size()) {
+	if (toUnregister < services.size()) {
 		services.erase(services.begin() + toUnregister);
 		return true;
 	}

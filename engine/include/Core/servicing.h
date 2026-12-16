@@ -6,6 +6,7 @@
 
 #include "typing.h"
 #include "Core/stringID.h"
+#include "ConsoleIO/logging.h"
 #include "timeProfiling.h"
 
 namespace Core {
@@ -25,14 +26,24 @@ namespace Core {
 		template <typename T, typename... Args>
 			requires std::derived_from<T, Service> && (!std::same_as<T, Service>)
 		static StringID registerService(T*& serviceRef, std::string_view id, Args&&... args) {
+			StringID idOut = StringID(id);
+
+			for (const auto& s : services) {
+				if (s->id == idOut) { 
+					ConsoleIO::logFormatted("There is already a service with id \"{}\"", ConsoleIO::ELogType::ERROR_HIGH, s->id.getString());
+
+					serviceRef = nullptr;
+					return StringID();
+				}
+			}
+
 			auto service = std::make_unique<T>(
 				std::forward<Args>(args)...
 			);
 
-			service->id = StringID(id);
+			service->id = idOut;
 			static_cast<Service&>(*service).registerCommands();
 
-			StringID idOut = service->id;
 			serviceRef = service.get();
 
 			services.push_back(std::move(service));
@@ -56,6 +67,6 @@ namespace Core {
 		bool running = false;
 		int32 interval = -1;
 		int32 curInterval = 0;
-		StopWatch::TimeMs lastDuration;
+		StopWatch::TimeMs lastDuration{};
 	};
 };

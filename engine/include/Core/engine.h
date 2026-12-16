@@ -8,11 +8,12 @@ namespace Core {
 		static void startEngine();
 
 		static void requestShutDown();
-	private:
+
 		static void shutDownEngine();
+	private:
 		inline static bool running = true;
 		inline static bool shutDownRequested = false;
-		Engine();
-		~Engine();
+		Engine() = delete;
+		~Engine() = delete;
 	};
 }

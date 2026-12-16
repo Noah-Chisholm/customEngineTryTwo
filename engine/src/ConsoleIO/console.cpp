@@ -145,7 +145,7 @@ void Console::registerCommands() {
 					first = false;
 				}
 				else {
-					if (Core::Math::floatingPointEqual(f, 0.0f)) {
+					if (f == 0.0f) {
 						ConsoleIO::log("Result = NaN", ELogType::INFO);
 						return;
 					}

@@ -79,11 +79,11 @@ uint64_t generateFNVOffset() {
     }
     std::cout << '\n';
     std::cout << "Decimal: " << hash << '\n';
-    std::cout << "Hexadecimal: 0x" << std::hex << hash << '\n';
+    std::cout << "Hexadecimal: 0x" << std::hex << hash << std::dec << '\n';
     return hash;
 }
 
-uint64_t FNV_1Hash(std::string toHash = "") {
+uint64_t FNV_1aHash(std::string toHash = "") {
     trim(toHash);
     uint64_t OFFSET_BASIS = 1657729940568214861ULL;
     bool isManual = toHash == "";
@@ -111,14 +111,13 @@ uint64_t FNV_1Hash(std::string toHash = "") {
     if (isManual) {
         std::cout << '\n';
         std::cout << "Decimal: " << hash << '\n';
-        std::cout << "Hexadecimal: 0x" << std::hex << hash << '\n';
+        std::cout << "Hexadecimal: 0x" << std::hex << hash << std::dec << '\n';
     }
     return hash;
 }
 
 void testOffsetCollisions(size_t maxIterations = 0) {
     std::string toHash = "a";
-    size_t curPos = 0;
     size_t count = 0;
     if (maxIterations == 0) {
         std::cout << "Please enter a maxIterations(minimum of 10): ";
@@ -131,11 +130,12 @@ void testOffsetCollisions(size_t maxIterations = 0) {
     }
     std::unordered_set<uint64_t> previous;
     previous.reserve(maxIterations);
-    size_t progressUpdateThreshold = maxIterations * 0.1f;
+    maxIterations = std::max(maxIterations, (size_t)10);
+    size_t progressUpdateThreshold = maxIterations / 10;
     size_t totalCollisions = 0;
     std::string maxIterationsStr = std::to_string(maxIterations);
     while (count++ < maxIterations) {
-        uint64_t hash = FNV_1Hash(toHash);
+        uint64_t hash = FNV_1aHash(toHash);
 
         auto [it, inserted] = previous.insert(hash);
 
@@ -144,7 +144,6 @@ void testOffsetCollisions(size_t maxIterations = 0) {
             std::cout << "Collision detected!\n"
                 << "String: " << toHash << '\n'
                 << "Hash: " << hash << '\n';
-            break;
         }
 
         incrementString(toHash);
@@ -158,7 +157,7 @@ void testOffsetCollisions(size_t maxIterations = 0) {
 
 int main() {
     std::string inputString;
-    std::cout << "Choices:\n" << "1.) generateFNVOffset\n" << "2.) testOffsetCollisions\n" << "3.) FNV-1Hash\n";
+    std::cout << "Choices:\n" << "1.) generateFNVOffset\n" << "2.) testOffsetCollisions\n" << "3.) FNV-1aHash\n";
     std::getline(std::cin, inputString);
     strLower(inputString);
     if (inputString == "1" || inputString == "generatefnvoffset") {
@@ -167,8 +166,8 @@ int main() {
     else if (inputString == "2" || inputString == "testoffsetcollisions") {
         testOffsetCollisions();
     }
-    else if (inputString == "3" || inputString == "fnv-1hash") {
-        FNV_1Hash();
+    else if (inputString == "3" || inputString == "fnv-1ahash") {
+        FNV_1aHash();
     }
     else {
         std::cout << "Unknown";

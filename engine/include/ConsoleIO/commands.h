@@ -4,6 +4,7 @@
 #include <span>
 #include <variant>
 #include <string>
+#include <vector>
 #include <functional>
 
 #include "Core/typing.h"
