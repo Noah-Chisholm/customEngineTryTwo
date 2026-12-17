@@ -12,7 +12,7 @@ namespace Display {
     namespace Windows {
         class WinWindow : public Display::Window {
         public:
-            FlagSetEnum(TemplateStyle, AlignClientToByteBounds_CompletnessExposure, AlignWindowToByteBounds_CompletenessExposure, InstancesShareDeviceContext_CompletenessExposure, WindowsHandlesDoubleClick,
+            FlagSetEnum(TemplateStyle, AlignClientToByteBounds_CompletenessExposure, AlignWindowToByteBounds_CompletenessExposure, InstancesShareDeviceContext_CompletenessExposure, WindowsHandlesDoubleClick,
                 EnableDropShadow_CompletenessExposure, ApplicationGlobalClass_CompletenessExposure, InvalidatePaintOnWidthChange_CompletenessExposure, InvalidatePaintOnHeightChange_CompletenessExposure,
                 DisableTitleBarClose, PrivateWindowDeviceContext, AllowDrawOverParent, PreventInvalidationOfBackgroundWindows_CompletenessExposure);
 
@@ -87,7 +87,7 @@ namespace Display {
 
                 WNDCLASSW toNative() const {
                     uint32 translatedStyle = 0;
-                    if (style.hasFlag(TemplateStyle::AlignClientToByteBounds_CompletnessExposure)) translatedStyle |= CS_BYTEALIGNCLIENT;
+                    if (style.hasFlag(TemplateStyle::AlignClientToByteBounds_CompletenessExposure)) translatedStyle |= CS_BYTEALIGNCLIENT;
                     if (style.hasFlag(TemplateStyle::AlignWindowToByteBounds_CompletenessExposure)) translatedStyle |= CS_BYTEALIGNWINDOW;
                     if (style.hasFlag(TemplateStyle::InstancesShareDeviceContext_CompletenessExposure)) translatedStyle |= CS_CLASSDC;
                     if (style.hasFlag(TemplateStyle::WindowsHandlesDoubleClick)) translatedStyle |= CS_DBLCLKS;
@@ -115,6 +115,12 @@ namespace Display {
             };
 
             WinWindow();
+
+            WinWindow(const WinWindow&) = delete;
+            WinWindow& operator=(const WinWindow&) = delete;
+
+            WinWindow(WinWindow&&) = delete;
+            WinWindow& operator=(WinWindow&&) = delete;
         protected:
             virtual void createWindow() override;
             virtual void showWindow() override;

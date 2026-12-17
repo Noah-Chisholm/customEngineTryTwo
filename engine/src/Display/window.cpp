@@ -1,7 +1,6 @@
 #include "Display/window.h"
 
 Display::Window::Window() {
-	createWindow();
 }
 
 void Display::Window::performService() {

@@ -73,7 +73,7 @@ void WinWindow::createWindow() {
     WNDCLASSW translatedTemplate = defaultTemplate.toNative();
     if (RegisterClassW(&translatedTemplate) == 0) {
         DWORD errorCode = GetLastError();
-
+        
         throw std::runtime_error(
             "Could not register window class. Error: " +
             std::to_string(errorCode)
@@ -154,6 +154,7 @@ void WinWindow::createWindow() {
 
     if (myHandle == NULL)
     {
+        UnregisterClassW(defaultClassName.c_str(), moduleInstance);
         throw std::runtime_error("Could not create a window using the win32 API.");
     }
 
@@ -186,9 +187,6 @@ void WinWindow::handleEvents() {
         case WM_CLOSE:
             Core::Engine::requestShutDown();
             break;
-        case WM_NCDESTROY:
-            SetWindowLongPtrW(myHandle, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(nullptr));
-            break;
         }
         msgQueue.pop();
     }
@@ -199,9 +197,9 @@ void WinWindow::minimizeWindow() {
 }
 
 void WinWindow::shutDown() {
-    UnregisterClassW(defaultClassName.c_str(), moduleInstance);
     DestroyWindow(myHandle);
     myHandle = nullptr;
+    UnregisterClassW(defaultClassName.c_str(), moduleInstance);
 }
 
 void WinWindow::startShutDown() {
@@ -218,23 +216,30 @@ WinWindow::winEventReturn_t __stdcall WinWindow::QueueEvent(windowHandle handle,
 
         SetWindowLongPtrW(handle, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(creationData->lpCreateParams));
     }
+    else if (eventCode == WM_NCDESTROY) {
+        SetWindowLongPtrW(handle, GWLP_USERDATA, 0);
+    }
+    else if (eventCode == WM_GETMINMAXINFO) {
+        // Use default min and max
+    }
     else { // otherwise treat missing data as an error.
-        SWindowAdditionalData* engineWindowData = reinterpret_cast<SWindowAdditionalData*>(GetWindowLongPtr(handle, GWLP_USERDATA));
+        SWindowAdditionalData* engineWindowData = reinterpret_cast<SWindowAdditionalData*>(GetWindowLongPtrW(handle, GWLP_USERDATA));
         if (!engineWindowData) {
             ConsoleIO::log("Could not get the engine window service from the window handle.", ConsoleIO::ELogType::ERROR_HIGH);
             return DefWindowProcW(handle, eventCode, codesOrHandles, pointer);
         }
         WinWindow* engineWindowObject = engineWindowData->selfPtr;
         if (!engineWindowObject || !engineWindowObject->shouldQueue) {
-            ConsoleIO::log("The engine window service is either being destroyed or already has been. No longer queueing windows messages!", ConsoleIO::ELogType::WARNING_HIGH);
+            if (!engineWindowObject) ConsoleIO::log("The engine window service has already been destroyed. No longer queueing windows messages!", ConsoleIO::ELogType::WARNING_HIGH);
             return DefWindowProcW(handle, eventCode, codesOrHandles, pointer);
         }
         SQueuedWinMessage toPush;
         toPush.eventCode = eventCode;
         toPush.codesOrHandles = codesOrHandles;
         toPush.pointer = pointer;
-        if (eventCode == WM_CLOSE || eventCode == WM_NCDESTROY) { // defer any remaining events the engine wishes to handle
+        if (eventCode == WM_CLOSE) { // defer any remaining events the engine wishes to handle
             engineWindowObject->msgQueue.push(toPush);
+            return 0;
         }
     } // otherwise let windows handle it.
 

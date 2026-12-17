@@ -4,8 +4,6 @@
 #include <initializer_list>
 #include <type_traits>
 
-#pragma once
-
 #include <cstdint>
 
 #pragma region FlagSetEnum Macro and helpers
@@ -461,7 +459,7 @@
                 BITFIELD_8, BITFIELD_7, BITFIELD_6, BITFIELD_5, \
                 BITFIELD_4, BITFIELD_3, BITFIELD_2, BITFIELD_1 \
         )(name, __VA_ARGS__)
-#pragma endregion FlagSetEnum Macro and helpersjjkljiftyhjk
+#pragma endregion FlagSetEnum Macro and helpers
 
 namespace Core {
     template <typename TEnum>
