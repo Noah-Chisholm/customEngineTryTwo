@@ -249,6 +249,9 @@ Completion dates indicate that the implementation has been reviewed and acknowle
     - Corrected the non-mutating overloads to return trimmed strings and subsequently moved the utilities into Core::String on 12/15/2026.
     - Numeric conversion now operates on the supplied text with trimming performed separately where necessary.
 
+### StringID
+- [ ] Add an equivalancy operator(==) that takes a std::string_view.
+
 ### Development Workflow
 
 - [ ] Get better about committing more frequently.

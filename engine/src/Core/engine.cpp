@@ -1,6 +1,7 @@
 #include "Core/engine.h"
 #include "ConsoleIO/Windows/winConsole.h"
 #include "ConsoleIO/logging.h"
+#include "Display/Windows/winWindow.h"
 
 #include <stdexcept>
 
@@ -11,6 +12,10 @@ void Engine::startEngine() {
 	ConsoleIO::Windows::WindowsConsole* console;
 	if (Core::Service::registerService(console, "Console Service").isInitilized() && console) console->startService();
 	else throw std::runtime_error("Failed to register console service.");
+
+	Display::Windows::WinWindow* mainWindow;
+	if (Core::Service::registerService(mainWindow, "Main Window").isInitilized() && mainWindow) mainWindow->startService();
+	else throw std::runtime_error("Failed to register the main window.");
 
 	while (running) {
 		Core::Service::performServices();
