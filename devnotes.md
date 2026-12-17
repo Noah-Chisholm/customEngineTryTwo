@@ -1,6 +1,34 @@
 # Developer notes and log
 
 
+## 12/16–17/2026
+
+I started working on native window handling before rendering. I brought back the FlagSet helper from my first engine attempt and expanded it with automatic enum generation.
+
+### FlagSet
+
+I wanted descriptive engine-side flags without manually assigning each bit. I generated a set of macros that supports 1–64 enumerators, assigns successive powers of two, and selects the smallest suitable unsigned integer type. The maximum shift is 63. I kept the flag container separate from the enum generation so it can also work with existing bit-mask enums.
+
+MSVC's traditional preprocessor did not expand the variadic argument forwarding as intended. I enabled /Zc:preprocessor in the top-level CMake configuration. IntelliSense still showed incorrect expansion when examining the header in isolation, but the compiler configuration for the actual translation units included the flag. I also added a single-enumerator constructor after attempting to pass a flag directly to the initializer-list constructor produced a compilation error.
+
+### Native Window Service
+
+I created a Display::Window base service and a Windows-specific WinWindow implementation. I wanted the native class, standard window and extended window styles to have descriptive names, including options exposed for completeness, while translating them to the actual Windows constants rather than depending on the engine enum values matching Win32.
+
+I learned that calling a virtual creation function from the base constructor does not dispatch to the derived implementation. I moved window creation into the derived constructor and removed the redundant base call.
+
+The engine now registers a main window service after the console. It registers a window class, creates a standard desktop window and shows it. The message pump uses PeekMessageW so it does not block the service loop.
+
+### Message Handling and Shutdown
+
+I initially expected the additional data passed to CreateWindowExW to be available automatically through GWLP_USERDATA. Instead, the window procedure needs to extract it from CREATESTRUCTW during WM_NCCREATE and explicitly store it. Some messages, such as WM_GETMINMAXINFO, can arrive before that association is established. I also learned that WM_QUIT is a thread message and must be handled in the message pump rather than the window procedure.
+
+I wanted to defer engine events while allowing Windows to handle messages that require immediate processing. WM_CLOSE now queues a close request and returns zero, preventing default destruction before the engine can perform its shutdown. WM_NCDESTROY clears the stored pointer immediately instead of queuing that operation. I corrected the null-pointer check order and disabled copying and moving the window object because the native window retains an address associated with it.
+
+During shutdown I disable message queuing, disable the window and stop the service. Final cleanup destroys the window before unregistering the class. Disabling the window can generate WM_CANCELMODE, which can be handled by the default procedure. Failed window creation now attempts to unregister the class before throwing. I am not implementing retries for failed destruction during final process shutdown; diagnostic logging can be considered later.
+
+For now I intend to have one window and one class. I am keeping broader resource ownership improvements and multiple-window support out of this checkpoint. The next major step is rendering; general input handling and rendering-specific window events are still to come.
+
 ## 12/15/2026
 
 I ended up spending another day on the foundational systems rather than moving on to rendering. I implemented StringID, reorganized the existing utilities, and added a controlled way to shut down the engine.
@@ -156,6 +184,30 @@ Completion dates indicate that the implementation has been reviewed and acknowle
 - [x] **Math command division by zero** - Completed 12/15/2026
     - Added exact zero-divisor detection and early return with a NaN result message, avoiding tolerance-based rejection of small nonzero divisors.
 
+### Window Management
+
+- [x] Correct window creation dispatch. - Completed 12/17/2026
+    - Creation occurs in the derived constructor; removed the redundant base constructor call.
+- [x] Associate native window data with the service. - Completed 12/17/2026
+    - Store the creation data in GWLP_USERDATA during WM_NCCREATE, allow early WM_GETMINMAXINFO, and clear the association synchronously during WM_NCDESTROY.
+- [x] Defer window close to engine shutdown. - Completed 12/17/2026
+    - Handle WM_QUIT in the message pump and consume WM_CLOSE after queuing it instead of allowing default immediate destruction.
+- [x] Correct native cleanup order and creation failure cleanup. - Completed 12/17/2026
+    - Destroy the window before unregistering its class; attempt class unregistration if creation fails.
+- [x] Preserve window object address and correct pointer validation. - Completed 12/17/2026
+    - Deleted copy and move operations, restored short-circuit null checking, used explicit Unicode APIs and suppressed warnings for expected shutdown messages.
+- [ ] Consider diagnostic logging for failed native cleanup calls; retries are not required for the current final shutdown design.
+- [ ] Consider RAII ownership for native resources if service registration or cleanup becomes more complex.
+- [ ] Copy transient message payloads before deferring them when input handling expands.
+- [ ] Consider checking GWLP_USERDATA assignment failures and preserving the original native creation error code.
+
+### FlagSet
+
+- [x] Correct single-flag construction and macro configuration. - Completed 12/17/2026
+    - Added an enum-value constructor and enabled the conforming MSVC preprocessor; removed duplicate pragma and accidental region text.
+- [ ] Document the 1–64 enumerator range and individual-bit-mask assumptions.
+- [ ] Consider duplicate entries in hasExactlyOneFlagOf and tests for each underlying type boundary.
+
 ### Console IO Improvements
 
 - [ ] Add support for backspace and basic console input editing.
@@ -250,7 +302,7 @@ Completion dates indicate that the implementation has been reviewed and acknowle
     - Numeric conversion now operates on the supplied text with trimming performed separately where necessary.
 
 ### StringID
-- [ ] Add an equivalancy operator(==) that takes a std::string_view.
+- [ ] Add an equality operator (==) that takes a std::string_view.
 
 ### Development Workflow
 
