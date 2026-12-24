@@ -1,12 +1,5 @@
 # Active TODOs
 
-### Console IO
-
-- [ ] Improve `WindowsConsole::isSpecial()`.
-    - Currently uses a manually defined whitelist of supported characters.
-    - Need a smarter way to distinguish printable characters, control characters, and extended keyboard input.
-    - Avoid needing to manually add characters every time a new console feature requires them.
-
 ### StringID
 
 - [ ] Add an equality operator (==) that takes a std::string_view.
@@ -36,19 +29,26 @@
 	- Console commands
 2. Rendering
 	- light windows handle servicing
-	- Will use hard coded shapes
+	- Will use hard coded shapes directly in the rendering pipeline
+	- Draw a triangle with editable normalized screen coordinates and individual vertex colors
+	- Hardcoded 3D geometry and a camera
 3. Ticking system
 	- Maybe a timer system
+	- May defer until continuous time-based movement is needed
 4. Input
+	- Event-based input
 	- Hook this to the Camera
-5. Asset system
+5. Mesh representation and instancing
+	- Reference shared hardcoded vertex arrays and store independent transformations
+	- Spawn multiple instances without duplicating geometry
+6. Asset system
 	- Will use a file similar to a .uproject to determine a project root and will use a configured folder name likely "assets" within that root to be the asset root for asset loading.
 	- I also want to treat it as a path env var so that you can add multiple delimeter seperated paths and it will check there as well.
-6. Load shapes for renderer
-7. Collision boxes
-8. Make a platforming "game"?
+7. Load shapes for renderer
+8. Collision boxes
+9. Make a platforming "game"?
 	- Have tick for moving platforms and gravity
 	- Have collision
 	- Have rendering and camera
-9. Editor............?
+10. Editor............?
 N. ?????????

@@ -1,5 +1,41 @@
 # Developer notes and log
 
+## 12/23/2026
+
+### Direct3D 11 Rendering
+
+I got the first basic rendering path working. The renderer creates the Direct3D 11 device and immediate context, gets the DXGI interfaces and creates a double-buffered swap chain for the main window. For now the only rendering mode is solidBGFillTest. I can select it with switchRendererMode and change the linear RGB background color with setSolidBGFillTestColor.
+
+I spent some time understanding the difference between the device, context, adapter, factory, swap chain and render target view. I kept the swap chain UNORM and made the render target view explicitly sRGB so that linear colors are converted for display. I also corrected the render mode enum offset, assigned the results of std::clamp and added HRESULT checking to Present.
+
+I separated allocation and deallocation from starting and stopping the service because I eventually want to be able to reconfigure rendering without permanently shutting down the renderer. The cleanup path clears context state, releases the target and swap chain, flushes and releases the remaining COM interfaces. Runtime reconfiguration itself is not implemented yet.
+
+### Math Library
+
+I originally only meant to make the RGB and RGBA linear color structures. I wanted their channels to always be between 0 and 1 while still representing their relationship to the primitive floating-point structures. That turned into a much larger inheritance and composition redesign of math.h.
+
+I used CRTP for shared three- and four-component floating-point operations so that derived types retain their own return types. I decided to use vectors for positions too, rather than maintain a separate position type. The library now has float and double vectors, scales, Euler rotations, quaternions and transformations, with operations appropriate to each type. I used composition and validated accessors for colors, and added byte sRGB conversion, keeping alpha linear. I also worked through quaternion multiplication, normalization, rotation and interpolation, and the order of scale, rotation and translation in transformations.
+
+### Console IO
+
+I added basic editing, left and right cursor movement and handling of extended keyboard input. I replaced the printable-character whitelist with character classification and worked on multiline input and wrapped-line redraw. I originally tried to minimize flicker by only redrawing changed text, but constructing the complete redraw string before writing it to std::cout reduced flicker without that complexity. I restored whole-line clearing and added cursor row and column tracking.
+
+I disabled processed console input so that Ctrl+C can be handled as a controlled engine shutdown request. The parser ignores carriage returns and resets the input buffer and cursor after processing. The multiline cursor arithmetic is still something I may revisit; I retained the adjustment that worked in my limited testing.
+
+### Service Lifecycle
+
+I added startup and shutdown dependencies between services. Service objects are created and queued first, and their construct hooks initialize resources once startup dependencies are satisfied. I added typed service lookup and a StringID constructor accepting const char* to make dependency lists easier to write. The renderer waits for the main window to initialize, and the main window waits for the renderer to shut down before destroying the window.
+
+I corrected a dependency check that was only examining the first result. Startup retries are bounded, but shutdown dependencies are more difficult because simply giving up on cleanup is not a satisfactory solution. I am deferring cycle detection and a more robust shutdown strategy for now. Individual service unregistration is disabled while this lifecycle is being developed.
+
+### Development Process and Next Steps
+
+I got sidetracked by the math library and accumulated several days of work without keeping up with the smaller commits and dev log entries I intended to make. This is one combined entry rather than trying to reconstruct individual days. I separated the development log, active TODOs, AI suggestions and completed items to keep the working documents manageable.
+
+Next I want to draw a triangle directly in the rendering pipeline and use console commands to change its normalized screen coordinates and individual vertex colors. Then I want to experiment with hardcoded 3D geometry and a camera, followed by event-based input for camera movement. I may need ticking for smooth time-based movement, but I have not decided when to implement it.
+
+After the camera is moving, I want to introduce a mesh representation that can reference shared hardcoded vertex arrays and store independent transformations so that I can spawn multiple instances efficiently. This comes before the asset system. I am not planning to build a full scene component or static mesh pipeline for the initial rendering tests.
+
 
 ## 12/16–17/2026
 

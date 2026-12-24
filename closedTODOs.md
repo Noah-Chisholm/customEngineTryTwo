@@ -9,6 +9,9 @@
     - Corrected the non-mutating overloads to return trimmed strings and subsequently moved the utilities into Core::String on 12/15/2026.
     - Numeric conversion now operates on the supplied text with trimming performed separately where necessary.
 
+- [x] Improve `WindowsConsole::isSpecial()`. - Completed 12/23/2026
+    - Replaced the manual whitelist with `std::isprint` plus carriage return/newline handling, and separated control and extended-key processing. Remaining edge cases are recorded in AI suggestions.
+
 ## Completed AI Suggestions
 
 ### Identified Bugs
@@ -86,3 +89,31 @@
 
 - [x] Correct experiment naming, stream formatting and collision-test progress. - Completed 12/15/2026
     - Corrected the FNV-1a function and menu names, restored decimal formatting, enforced a minimum before calculating the threshold, and continued testing after collisions.
+
+### Console IO Improvements (12/23/2026)
+
+- [x] Add support for backspace and basic console input editing. - Completed 12/23/2026
+    - Added backspace, insertion at the cursor, left/right movement and redraw tracking.
+
+- [x] Properly consume extended keyboard input sequences from `_getch()`. - Completed 12/23/2026
+    - Handles both 0 and 224 prefixes and consumes the following key code.
+
+### Rendering and Lifecycle (12/23/2026)
+
+- [x] Correct rendering mode enumeration offset. - Completed 12/23/2026
+    - Adds one to the zero-based command option index to account for the Beg sentinel.
+
+- [x] Apply color clamping. - Completed 12/23/2026
+    - Assigns clamp results and uses validated linear color types.
+
+- [x] Clear the entire console line during redraw. - Completed 12/23/2026
+    - Uses ANSI 2K clearing and assembled redraw output.
+
+- [x] Implement renderer cleanup and check Present HRESULT. - Completed 12/23/2026
+    - Releases COM resources in the deallocation path and throws on failed presentation.
+
+- [x] Use an sRGB render target view for linear rendering colors. - Completed 12/23/2026
+    - Explicit sRGB RTV format with UNORM swap chain.
+
+- [x] Check every startup dependency result. - Completed 12/23/2026
+    - Breaks only when an unsatisfied dependency is found, rather than after the first result.
