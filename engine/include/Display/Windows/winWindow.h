@@ -4,6 +4,7 @@
 #include "Core/flagSet.h"
 
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <Windows.h>
 #include <string>
 #include <queue>
@@ -121,6 +122,9 @@ namespace Display {
 
             WinWindow(WinWindow&&) = delete;
             WinWindow& operator=(WinWindow&&) = delete;
+
+            using windowHandle = HWND;
+            const windowHandle GetWindowHandle();
         protected:
             virtual void createWindow() override;
             virtual void showWindow() override;
@@ -128,8 +132,8 @@ namespace Display {
             virtual void minimizeWindow() override;
             void shutDown() override;
             void startShutDown() override;
+            void construct() override;
         private:
-            using windowHandle = HWND;
             using winEventCode_t = WPARAM;
             using winEventPointer_t = LPARAM;
             using winEventReturn_t = LRESULT;

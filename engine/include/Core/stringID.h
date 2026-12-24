@@ -12,6 +12,7 @@ namespace Core {
         using hashID = uint64;
 
         StringID(std::string_view text);
+        StringID(const char* text);
         StringID();
 
         static hashID hashText(std::string_view toHash);

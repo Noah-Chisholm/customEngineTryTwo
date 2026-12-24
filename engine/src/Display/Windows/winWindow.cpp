@@ -61,7 +61,6 @@ Documentation says only these "have" to be set minimum:
 using namespace Display::Windows;
 
 Display::Windows::WinWindow::WinWindow() {
-    createWindow();
 }
 
 void WinWindow::createWindow() {
@@ -208,6 +207,10 @@ void WinWindow::startShutDown() {
     stopService();
 }
 
+void Display::Windows::WinWindow::construct() {
+    createWindow();
+}
+
 WinWindow::winEventReturn_t __stdcall WinWindow::QueueEvent(windowHandle handle, uint32 eventCode, winEventCode_t codesOrHandles, winEventPointer_t pointer)
 {
     if (eventCode == WM_NCCREATE) { // handle create and other pre data init
@@ -244,4 +247,9 @@ WinWindow::winEventReturn_t __stdcall WinWindow::QueueEvent(windowHandle handle,
     } // otherwise let windows handle it.
 
     return DefWindowProcW(handle, eventCode, codesOrHandles, pointer);
+}
+
+const Display::Windows::WinWindow::windowHandle Display::Windows::WinWindow::GetWindowHandle()
+{
+    return myHandle;
 }

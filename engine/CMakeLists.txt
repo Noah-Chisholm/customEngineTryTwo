@@ -5,8 +5,9 @@ add_executable(engine
     ${srcFiles}
 )
 
-message(STATUS "Source directory: ${CMAKE_CURRENT_SOURCE_DIR}")
-message(STATUS "Source files: ${srcFiles}")
-message(STATUS "Include directory: ${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(engine PRIVATE
+    d3d11.lib
+    dxgi.lib
+)
 
 target_include_directories(engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")

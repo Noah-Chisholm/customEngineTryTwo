@@ -77,7 +77,8 @@ namespace ConsoleIO {
             std::string dump() const;
         };
 
-#define COMMAND_CALLBACK_SIGNATURE [this](std::span<const Command::SCommandArgument> params, const Command::SCommand* myCmd)
+#define COMMAND_CALLBACK_SIGNATURE [this](std::span<const ConsoleIO::Command::SCommandArgument> params, const ConsoleIO::Command::SCommand* myCmd)
+#define ENUM_OPTIONS(name, ...) static constexpr std::string_view name[] = { __VA_ARGS__ }
 
         template<EDataType Type>
         using CommandValueType = std::variant_alternative_t<

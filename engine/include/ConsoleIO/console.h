@@ -19,6 +19,8 @@ namespace ConsoleIO {
 		Console();
 
 		static arrIdx findCommandByBase(const std::string& toSearch);
+
+		static void registerCommand(Command::SCommand toRegister, bool replaceExisting = false);
 	protected:
 		void performService() override;
 		void registerCommands() override;
@@ -34,8 +36,6 @@ namespace ConsoleIO {
 		void handleCommand();
 
 		static std::vector<Command::SCommand> registeredCommands;
-
-		static void registerCommand(Command::SCommand toRegister, bool replaceExisting = false);
 
 		static int8 makeCommandArg(Command::CommandValue& toPopulate, const std::string& paramStr, const Command::SCommandParam* paramData);
 
@@ -55,5 +55,8 @@ namespace ConsoleIO {
 		};
 
 		EState parserState = parseCmd;
+	protected:
+		arrIdx curBufPos = 0;
+		bool inputBufChanged = false;
 	};
 };

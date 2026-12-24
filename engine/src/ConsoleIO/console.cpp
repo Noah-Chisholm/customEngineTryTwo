@@ -202,6 +202,9 @@ void Console::handleCommand() {
 					if (curCommand.empty()) parserState = reset;
 					else parserState = cmdFound;
 				}
+				else if (read == '\r') {
+					// just pretend \r isn't there
+				}
 				else {
 					curCommand += read;
 				}
@@ -406,6 +409,8 @@ void Console::handleCommand() {
 		}
 	}
 	inputBuf = "";
+	curBufPos = 0;
+	inputBufChanged = true;
 	parserState = parseCmd;
 }
 

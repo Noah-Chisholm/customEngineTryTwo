@@ -5,6 +5,9 @@ using namespace Core;
 StringID::StringID(std::string_view text) : id(registerText(hashText(text), text)) {
 }
 
+Core::StringID::StringID(const char* text) : StringID(std::string_view(text)) {
+}
+
 Core::StringID::StringID() {
     id = 0;
 }

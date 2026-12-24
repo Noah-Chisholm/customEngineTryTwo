@@ -5,6 +5,7 @@
 using namespace ConsoleIO;
 
 void ConsoleIO::log(std::string toPrint, ELogType type) {
+	std::cout << "\x1b[2K\r";
 	switch (type)
 	{
 	case ELogType::INFO:
