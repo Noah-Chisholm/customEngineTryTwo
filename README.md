@@ -7,7 +7,7 @@ A custom game engine developed from scratch as a personal learning project, focu
 
 The project is in early development. Development is currently focused on implementing the foundational systems of the engine before moving on to rendering and gameplay.
 
-The engine currently runs as a console application.
+The engine currently runs as a console application with a separate native Win32 desktop window.
 
 ### Implemented Systems
 
@@ -22,6 +22,8 @@ The engine currently runs as a console application.
 - Automatically generated command usage and help information
 - General-purpose string and floating-point comparison utilities
 - Standalone hashing experimentation utility
+- Initial native window service and non-blocking Win32 message processing
+- Enum-based flag sets and automatic bit-mask enum generation
 
 Windows is currently the only implemented platform, although platform-specific systems are intended to be separated from their platform-independent counterparts where practical.
 
@@ -43,7 +45,7 @@ cmake -S . -B out/build
 cmake --build out/build --config Debug
 ```
 
-The primary build target is `engine`.
+The primary build target is `engine`. CMake enables `/Zc:preprocessor` under MSVC for conforming variadic macro expansion used by `FlagSetEnum`.
 
 ### Optional development tools
 
@@ -67,11 +69,11 @@ Each module is intended to have its own CMakeLists file and, where applicable, i
 
 The [Engine class](./engine/include/Core/engine.h) manages execution through static functions and cannot be instantiated. The application entry point calls `startEngine()`, handles standard C++ exceptions, and returns a success or failure exit code.
 
-- `startEngine()` registers and starts the console service, then runs the service loop. Failed console registration raises a runtime exception.
+- `startEngine()` registers and starts the console service and the main window service, then runs the service loop. Failed registration of either service raises a runtime exception.
 - `requestShutDown()` signals a shutdown request and notifies services through their `startShutDown()` hooks. Repeated requests are ignored.
 - `shutDownEngine()` performs final shutdown. During normal execution, it runs after the current service pass returns. Direct shutdown must not be called from active service or command execution.
 
-The `exit` command requests shutdown. Deferring final cleanup keeps the console and its commands alive until the parser and service execution have returned. The entry point also attempts cleanup on standard C++ exceptions; exceptions raised by cleanup itself are not yet comprehensively handled.
+The `exit` command and the main window's close request both request shutdown. Deferring final cleanup keeps the console and its commands alive until the parser and service execution have returned. The entry point also attempts cleanup on standard C++ exceptions; exceptions raised by cleanup itself are not yet comprehensively handled.
 
 ### Services
 
@@ -91,7 +93,7 @@ The service registry owns derived services through `std::unique_ptr<Service>`. A
 
 The engine's main loop is currently responsible for servicing all active services.
 
-Examples of potential services include console input, window servicing, rendering, and the gameplay ticking system itself.
+Console input and window servicing are implemented services. Rendering and the gameplay ticking system are potential future services.
 
 ### String Identification
 
@@ -112,6 +114,18 @@ It is currently used to measure service execution duration, represented by `Stop
 [Core::String](./engine/include/Core/string.h) provides mutating and non-mutating string trimming functions and numeric conversion using `std::from_chars`. Conversion requires complete consumption of the supplied text; trimming is performed separately when necessary.
 
 [Core::Math](./engine/include/Core/math.h) provides `floatingPointEqual()` for absolute-tolerance comparisons and `nearlyEqual()` for combined absolute and relative tolerances, constrained to floating-point types.
+
+[Core::FlagSet](./engine/include/Core/flagSet.h) stores enum flags using their underlying integer type and provides single-flag and initializer-list construction, raw mask access, membership queries, addition, removal, toggling and clearing. `FlagSetEnum(Name, A, B, ...)` generates a scoped enum with one bit per entry for 1–64 entries, selecting `uint8_t`, `uint16_t`, `uint32_t` or `uint64_t` as needed. Membership queries assume individual bit masks; the macro does not generate native platform constants.
+
+### Window Management
+
+[Display::Window](./engine/include/Display/window.h) is the platform-independent window service interface. [Display::Windows::WinWindow](./engine/include/Display/Windows/winWindow.h) implements it using Win32. Startup creates and shows one standard desktop window. Descriptive class, window and extended window style flags are translated to native `CS_*`, `WS_*` and `WS_EX_*` masks.
+
+The window procedure receives instance data through `WM_NCCREATE` and stores it in `GWLP_USERDATA`; `WM_NCDESTROY` clears that association synchronously. Copying and moving the window object are disabled to preserve its address. The service polls `PeekMessageW`, handles thread-level `WM_QUIT`, and translates and dispatches other messages. `WM_CLOSE` is queued and consumed by the engine rather than allowing default immediate destruction. Other messages generally use `DefWindowProcW`.
+
+Shutdown preparation disables queuing and the window, and stops the service. Final shutdown destroys the window, resets its handle and unregisters the class. Failed window creation attempts to unregister the class before throwing.
+
+The implementation is intentionally single-window and single-threaded. Rendering, gameplay input, resize-dependent rendering resources and general-purpose event translation are not implemented. Deferred messages must not retain pointers to temporary Win32 data. Native cleanup return values are not currently checked, and broader exception-safe ownership remains a future consideration.
 
 ### Console IO
 
@@ -234,11 +248,15 @@ customEngineTryTwo/
 │   ├── engineMain.cpp
 │   ├── include/
 │   │   ├── Core/
-│   │   └── ConsoleIO/
+│   │   ├── ConsoleIO/
+│   │   │   └── Windows/
+│   │   └── Display/
 │   │       └── Windows/
 │   └── src/
 │       ├── Core/
-│       └── ConsoleIO/
+│       ├── ConsoleIO/
+│       │   └── Windows/
+│       └── Display/
 │           └── Windows/
 ├── HashingExperiments/
 │   ├── CMakeLists.txt
@@ -257,7 +275,8 @@ customEngineTryTwo/
 - [x] Console command system
 - [x] String identification system
 - [x] Controlled engine shutdown
-- [ ] Window management
+- [x] Initial native window management
+- [x] Enum flag utilities
 - [ ] Basic rendering of hard-coded geometry
 - [ ] Gameplay ticking system
 - [ ] Input system
