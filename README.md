@@ -5,7 +5,7 @@ A custom game engine developed from scratch as a personal learning project, focu
 
 ## Current Status
 
-The project is in early development. Development is currently focused on implementing the foundational systems of the engine before moving on to rendering and gameplay.
+The project is in early development. The initial Direct3D 11 rendering path clears and presents a solid background color; development is moving toward hardcoded geometry tests.
 
 The engine currently runs as a console application with a separate native Win32 desktop window.
 
@@ -24,6 +24,10 @@ The engine currently runs as a console application with a separate native Win32 
 - Standalone hashing experimentation utility
 - Initial native window service and non-blocking Win32 message processing
 - Enum-based flag sets and automatic bit-mask enum generation
+- Direct3D 11 device, swap chain and solid-color rendering test
+- Vector, scale, Euler rotation, quaternion, transformation and color math types
+- Dependency-aware deferred service initialization and ordered shutdown
+- Multiline console input, basic cursor editing and Ctrl+C shutdown
 
 Windows is currently the only implemented platform, although platform-specific systems are intended to be separated from their platform-independent counterparts where practical.
 
@@ -33,7 +37,7 @@ Windows is currently the only implemented platform, although platform-specific s
 
 - CMake 3.20 or newer
 - A C++20-compatible compiler and standard library
-- Windows
+- Windows with the Direct3D 11 and DXGI SDK libraries and Direct3D debug layer (currently requested unconditionally)
 - Visual Studio with MSVC (current development environment)
 
 The repository can be opened directly as a CMake project in Visual Studio.
@@ -69,7 +73,7 @@ Each module is intended to have its own CMakeLists file and, where applicable, i
 
 The [Engine class](./engine/include/Core/engine.h) manages execution through static functions and cannot be instantiated. The application entry point calls `startEngine()`, handles standard C++ exceptions, and returns a success or failure exit code.
 
-- `startEngine()` registers and starts the console service and the main window service, then runs the service loop. Failed registration of either service raises a runtime exception.
+- `startEngine()` queues the console, main window and Direct3D 11 renderer services, requests that they start, then runs the service loop. Failed queue registration raises a runtime exception; native resource initialization is deferred.
 - `requestShutDown()` signals a shutdown request and notifies services through their `startShutDown()` hooks. Repeated requests are ignored.
 - `shutDownEngine()` performs final shutdown. During normal execution, it runs after the current service pass returns. Direct shutdown must not be called from active service or command execution.
 
@@ -81,7 +85,7 @@ The [service system](./engine/include/Core/servicing.h) is intended for engine-l
 
 Services support:
 
-- Registration and unregistration
+- Queued registration and dependency-aware construction (individual unregistration is currently disabled)
 - Named service IDs using `Core::StringID`, with duplicate identifier rejection
 - Starting and stopping
 - Ownership through the service registry
@@ -93,7 +97,9 @@ The service registry owns derived services through `std::unique_ptr<Service>`. A
 
 The engine's main loop is currently responsible for servicing all active services.
 
-Console input and window servicing are implemented services. Rendering and the gameplay ticking system are potential future services.
+Console input, window servicing and Direct3D 11 rendering are implemented services. `queueRegisterService()` accepts startup and shutdown dependency IDs. The registry calls `construct()` after startup dependencies are constructed; only constructed, running, non-destructed services execute. Missing startup dependencies are retried up to 1000 attempts. Typed lookup uses `getServiceByID<T>()` and `dynamic_cast`.
+
+The renderer starts after the main window, and the main window waits for renderer shutdown before destroying its native resources. Shutdown dependency cycles are not detected, and failed or partially initialized services still need more robust cleanup. A gameplay ticking service remains a future possibility.
 
 ### String Identification
 
@@ -113,7 +119,9 @@ It is currently used to measure service execution duration, represented by `Stop
 
 [Core::String](./engine/include/Core/string.h) provides mutating and non-mutating string trimming functions and numeric conversion using `std::from_chars`. Conversion requires complete consumption of the supplied text; trimming is performed separately when necessary.
 
-[Core::Math](./engine/include/Core/math.h) provides `floatingPointEqual()` for absolute-tolerance comparisons and `nearlyEqual()` for combined absolute and relative tolerances, constrained to floating-point types.
+[Core::Math](./engine/include/Core/math.h) provides floating-point comparisons, angle and interpolation utilities, and float/double vector, scale, rotation, quaternion and transformation types. `SFloat3` and `SFloat4` use CRTP to share component operations while preserving derived types. Positions use the same three-component vector type as directions. Rotations and colors use composition where invariants need to be enforced.
+
+`SRGB` and `SRGBA` represent normalized linear colors with validated channels; `SsRGBA` represents byte-encoded sRGB color with linear alpha. The library includes color conversion and blending, quaternion rotation and interpolation, and translation/rotation/scale transformations. These types are not yet a complete rendering matrix or scene system; arbitrary nonuniform-scale transform composition can require shear that TRS cannot represent.
 
 [Core::FlagSet](./engine/include/Core/flagSet.h) stores enum flags using their underlying integer type and provides single-flag and initializer-list construction, raw mask access, membership queries, addition, removal, toggling and clearing. `FlagSetEnum(Name, A, B, ...)` generates a scoped enum with one bit per entry for 1–64 entries, selecting `uint8_t`, `uint16_t`, `uint32_t` or `uint64_t` as needed. Membership queries assume individual bit masks; the macro does not generate native platform constants.
 
@@ -125,13 +133,21 @@ The window procedure receives instance data through `WM_NCCREATE` and stores it 
 
 Shutdown preparation disables queuing and the window, and stops the service. Final shutdown destroys the window, resets its handle and unregisters the class. Failed window creation attempts to unregister the class before throwing.
 
-The implementation is intentionally single-window and single-threaded. Rendering, gameplay input, resize-dependent rendering resources and general-purpose event translation are not implemented. Deferred messages must not retain pointers to temporary Win32 data. Native cleanup return values are not currently checked, and broader exception-safe ownership remains a future consideration.
+The implementation is intentionally single-window and single-threaded. Gameplay input, resize-dependent rendering resources and general-purpose event translation are not implemented. Deferred messages must not retain pointers to temporary Win32 data. Native cleanup return values are not currently checked, and broader exception-safe ownership remains a future consideration.
+
+### Rendering
+
+[Direct3D11Renderer](./engine/include/Display/Rendering/Windows/Direct3D11.h) is a Windows rendering service. It creates a hardware Direct3D 11 device and immediate context, obtains the DXGI adapter and factory, and creates a two-buffer windowed flip-discard swap chain for the main window. The swap chain uses `DXGI_FORMAT_R8G8B8A8_UNORM` with an explicit sRGB render target view so linear colors are encoded for display.
+
+The current test clears the render target and calls `Present(0, 0)`, checking the returned HRESULT. COM smart pointers own the resources; allocation and deallocation are separate from the service's start/stop hooks. Final cleanup clears context state, releases the target and swap chain, flushes the context and releases remaining interfaces.
+
+No geometry, shaders, camera, depth buffer, mesh representation or asset loading is implemented yet. Runtime resizing and display-mode reconfiguration remain future work.
 
 ### Console IO
 
 The [console system](./engine/include/ConsoleIO/console.h) separates command registration and parsing from platform-specific input handling.
 
-The current [Windows implementation](./engine/src/ConsoleIO/Windows/winConsole.cpp) polls keyboard input without blocking the engine's main loop.
+The current [Windows implementation](./engine/src/ConsoleIO/Windows/winConsole.cpp) polls keyboard input without blocking the engine's main loop. It supports backspace, left/right cursor movement, multiline buffers and wrapped-line redraw. Redraw sequences are assembled before output to reduce flicker. Processed console input is disabled so Ctrl+C can request controlled engine shutdown.
 
 #### Logging
 
@@ -193,12 +209,16 @@ math (1,2,3)
 math (1, 2, 3) Multiplication
 math (10,2,3) Subtraction
 math (10,2) Division
+switchRendererMode solidBGFillTest
+setSolidBGFillTestColor 0.5 0.2 0.1
 exit
 ```
 
 The `help` command provides access to automatically generated command documentation.
 
 The `math` command is used to demonstrate and test the command parser. It accepts a list of floating-point values and an optional case-sensitive operation: Addition (default), Multiplication, Subtraction, or Division. A zero divisor produces `Result = NaN`.
+
+`switchRendererMode solidBGFillTest` selects the only implemented rendering test. `setSolidBGFillTestColor` accepts up to three optional linear RGB channels (default zero), clamped to [0, 1].
 
 The `exit` command requests controlled engine shutdown.
 
@@ -226,13 +246,13 @@ The ordering of `EDataType` and `CommandValue` must remain synchronized.
 
 #### Current Limitations
 
-- Windows console input uses a restricted character whitelist.
-- Advanced console editing and navigation are not implemented.
+- Windows console input uses printable-character classification and handles extended key prefixes; advanced editing, history and autocomplete are not implemented.
+- Multiline cursor positioning and redraw around logging need further validation.
 - Escaped quotation marks are not supported.
 - Nested parameter lists are not supported.
 - Excess command arguments are currently ignored.
 - Command registry changes and service unregistration during active execution require careful lifetime management.
-- The current execution loop and registries are single-threaded; dependency-aware shutdown and broader exception-safe cleanup remain future considerations.
+- The current execution loop and registries are single-threaded; shutdown cycle detection and broader exception-safe cleanup remain future considerations.
 
 ## Development Utilities
 
@@ -251,17 +271,22 @@ customEngineTryTwo/
 │   │   ├── ConsoleIO/
 │   │   │   └── Windows/
 │   │   └── Display/
-│   │       └── Windows/
+│   │       ├── Windows/
+│   │       └── Rendering/Windows/
 │   └── src/
 │       ├── Core/
 │       ├── ConsoleIO/
 │       │   └── Windows/
 │       └── Display/
-│           └── Windows/
+│           ├── Windows/
+│           └── Rendering/Windows/
 ├── HashingExperiments/
 │   ├── CMakeLists.txt
 │   └── HashingExperimentsMain.cpp
 ├── devnotes.md
+├── aiSuggestions.md
+├── TODO.md
+├── closedTODOs.md
 ├── README.md
 ├── LICENSE
 └── .gitignore
@@ -277,10 +302,13 @@ customEngineTryTwo/
 - [x] Controlled engine shutdown
 - [x] Initial native window management
 - [x] Enum flag utilities
-- [ ] Basic rendering of hard-coded geometry
+- [x] Initial Direct3D 11 solid-color rendering
+- [ ] Hardcoded triangle rendering with editable positions and vertex colors
+- [ ] Hardcoded 3D geometry and camera
 - [ ] Gameplay ticking system
 - [ ] Input system
 - [ ] Camera controls
+- [ ] Reusable mesh representation and instances referencing shared hardcoded geometry
 - [ ] Asset management
 - [ ] Loading geometry from assets
 - [ ] Collision detection
@@ -291,7 +319,7 @@ The roadmap is subject to change as the engine develops.
 
 ## Developer Notes
 
-Development history, active TODOs, AI suggestions, and additional planning can be found in [devnotes.md](./devnotes.md).
+See [development history](./devnotes.md), [active TODOs and timeline](./TODO.md), [AI suggestions](./aiSuggestions.md), and [completed tasks and suggestions](./closedTODOs.md).
 
 ## License
 

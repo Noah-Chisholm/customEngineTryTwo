@@ -1,5 +1,41 @@
 # Developer notes and log
 
+## 12/23/2026
+
+### Direct3D 11 Rendering
+
+I got the first basic rendering path working. The renderer creates the Direct3D 11 device and immediate context, gets the DXGI interfaces and creates a double-buffered swap chain for the main window. For now the only rendering mode is solidBGFillTest. I can select it with switchRendererMode and change the linear RGB background color with setSolidBGFillTestColor.
+
+I spent some time understanding the difference between the device, context, adapter, factory, swap chain and render target view. I kept the swap chain UNORM and made the render target view explicitly sRGB so that linear colors are converted for display. I also corrected the render mode enum offset, assigned the results of std::clamp and added HRESULT checking to Present.
+
+I separated allocation and deallocation from starting and stopping the service because I eventually want to be able to reconfigure rendering without permanently shutting down the renderer. The cleanup path clears context state, releases the target and swap chain, flushes and releases the remaining COM interfaces. Runtime reconfiguration itself is not implemented yet.
+
+### Math Library
+
+I originally only meant to make the RGB and RGBA linear color structures. I wanted their channels to always be between 0 and 1 while still representing their relationship to the primitive floating-point structures. That turned into a much larger inheritance and composition redesign of math.h.
+
+I used CRTP for shared three- and four-component floating-point operations so that derived types retain their own return types. I decided to use vectors for positions too, rather than maintain a separate position type. The library now has float and double vectors, scales, Euler rotations, quaternions and transformations, with operations appropriate to each type. I used composition and validated accessors for colors, and added byte sRGB conversion, keeping alpha linear. I also worked through quaternion multiplication, normalization, rotation and interpolation, and the order of scale, rotation and translation in transformations.
+
+### Console IO
+
+I added basic editing, left and right cursor movement and handling of extended keyboard input. I replaced the printable-character whitelist with character classification and worked on multiline input and wrapped-line redraw. I originally tried to minimize flicker by only redrawing changed text, but constructing the complete redraw string before writing it to std::cout reduced flicker without that complexity. I restored whole-line clearing and added cursor row and column tracking.
+
+I disabled processed console input so that Ctrl+C can be handled as a controlled engine shutdown request. The parser ignores carriage returns and resets the input buffer and cursor after processing. The multiline cursor arithmetic is still something I may revisit; I retained the adjustment that worked in my limited testing.
+
+### Service Lifecycle
+
+I added startup and shutdown dependencies between services. Service objects are created and queued first, and their construct hooks initialize resources once startup dependencies are satisfied. I added typed service lookup and a StringID constructor accepting const char* to make dependency lists easier to write. The renderer waits for the main window to initialize, and the main window waits for the renderer to shut down before destroying the window.
+
+I corrected a dependency check that was only examining the first result. Startup retries are bounded, but shutdown dependencies are more difficult because simply giving up on cleanup is not a satisfactory solution. I am deferring cycle detection and a more robust shutdown strategy for now. Individual service unregistration is disabled while this lifecycle is being developed.
+
+### Development Process and Next Steps
+
+I got sidetracked by the math library and accumulated several days of work without keeping up with the smaller commits and dev log entries I intended to make. This is one combined entry rather than trying to reconstruct individual days. I separated the development log, active TODOs, AI suggestions and completed items to keep the working documents manageable.
+
+Next I want to draw a triangle directly in the rendering pipeline and use console commands to change its normalized screen coordinates and individual vertex colors. Then I want to experiment with hardcoded 3D geometry and a camera, followed by event-based input for camera movement. I may need ticking for smooth time-based movement, but I have not decided when to implement it.
+
+After the camera is moving, I want to introduce a mesh representation that can reference shared hardcoded vertex arrays and store independent transformations so that I can spawn multiple instances efficiently. This comes before the asset system. I am not planning to build a full scene component or static mesh pipeline for the initial rendering tests.
+
 
 ## 12/16–17/2026
 
@@ -162,183 +198,3 @@ I plan on following. Currently since there is nothing, it contains the default v
 for version managment. The first module is the engine itself currently it has a [CMake file](./CMakeLists.txt) set up to use the include directory recursively as the include directory.
 And to recursively link against the .cpp files in src, using the toplevel [engineMain file](./engineMain.cpp) as the entry which will likely be simplified to call a startEngine function.
 For now it is hello world.
-	
-## AI Suggestions
-
-This section contains bugs, potential issues, and improvements identified by AI during code reviews.
-
-These are suggestions rather than planned development tasks. Items can be moved into the Active TODOs section if I decide to address them.
-
-Completion dates indicate that the implementation has been reviewed and acknowledged, not necessarily independently built or runtime-tested.
-
-### Identified Bugs
-
-- [x] **Service destructor** - Completed 12/15/2026
-    - Derived services were owned through `std::unique_ptr<Service>` without a virtual base destructor.
-    - Added a public virtual defaulted destructor to `Core::Service`.
-
-- [x] **Math command subtraction** - Completed 12/15/2026
-    - Previously subtracted every supplied value from zero.
-    - Now initializes from the first value; `math (10,2,3) Subtraction` should produce 5.
-
-- [x] **Math command division by zero** - Completed 12/15/2026
-    - Added exact zero-divisor detection and early return with a NaN result message, avoiding tolerance-based rejection of small nonzero divisors.
-
-### Window Management
-
-- [x] Correct window creation dispatch. - Completed 12/17/2026
-    - Creation occurs in the derived constructor; removed the redundant base constructor call.
-- [x] Associate native window data with the service. - Completed 12/17/2026
-    - Store the creation data in GWLP_USERDATA during WM_NCCREATE, allow early WM_GETMINMAXINFO, and clear the association synchronously during WM_NCDESTROY.
-- [x] Defer window close to engine shutdown. - Completed 12/17/2026
-    - Handle WM_QUIT in the message pump and consume WM_CLOSE after queuing it instead of allowing default immediate destruction.
-- [x] Correct native cleanup order and creation failure cleanup. - Completed 12/17/2026
-    - Destroy the window before unregistering its class; attempt class unregistration if creation fails.
-- [x] Preserve window object address and correct pointer validation. - Completed 12/17/2026
-    - Deleted copy and move operations, restored short-circuit null checking, used explicit Unicode APIs and suppressed warnings for expected shutdown messages.
-- [ ] Consider diagnostic logging for failed native cleanup calls; retries are not required for the current final shutdown design.
-- [ ] Consider RAII ownership for native resources if service registration or cleanup becomes more complex.
-- [ ] Copy transient message payloads before deferring them when input handling expands.
-- [ ] Consider checking GWLP_USERDATA assignment failures and preserving the original native creation error code.
-
-### FlagSet
-
-- [x] Correct single-flag construction and macro configuration. - Completed 12/17/2026
-    - Added an enum-value constructor and enabled the conforming MSVC preprocessor; removed duplicate pragma and accidental region text.
-- [ ] Document the 1–64 enumerator range and individual-bit-mask assumptions.
-- [ ] Consider duplicate entries in hasExactlyOneFlagOf and tests for each underlying type boundary.
-
-### Console IO Improvements
-
-- [ ] Add support for backspace and basic console input editing.
-- [ ] Properly consume extended keyboard input sequences from `_getch()`.
-- [ ] Add support for escaped quotation marks in string parameters.
-- [ ] Improve diagnostics for malformed quotations and lists.
-- [ ] Implement collected parameter dumping in the command parser diagnostics.
-- [ ] Consider adding command history and autocomplete at some point.
-
-### Architecture and Safety
-
-- [ ] Add compile-time assertions to ensure that EDataType and CommandValue remain synchronized.
-- [ ] Consider catching callback exceptions so that an individual command cannot unexpectedly terminate the engine.
-- [ ] Review the lifetime of commands registered by services.
-    - Unregistering a service may leave commands containing callbacks that reference the destroyed service.
-- [ ] Review command registry modifications during command execution.
-    - Adding or replacing commands from a callback could invalidate references to registered commands.
-- [x] Initialize service execution duration before the service's first execution. - Completed 12/15/2026
-    - Value-initialized `lastDuration`.
-- [x] Prevent duplicate service identifiers. - Completed 12/15/2026
-    - Rejects duplicate StringIDs, returns an uninitialized identifier and nulls the output pointer.
-- [ ] Consider deferred service unregistration to prevent destruction of active services.
-- [ ] Review registration exception safety, including partially registered callbacks and output pointers.
-
-### Engine Loop
-
-- [x] Implement a controlled way to shut down the engine. - Completed 12/15/2026
-    - Added the static Engine class, exit command and two-phase shutdown. Services prepare to stop before final destruction after the active service pass.
-    - Corrected the original use-after-free and the subsequent shutdown guard regression.
-- [x] Handle failed console registration at engine startup. - Completed 12/15/2026
-    - Throws a runtime exception rather than entering the loop without a successfully registered console.
-- [ ] Improve exception-safe shutdown as more services are introduced.
-    - The entry point attempts cleanup on standard exceptions; consider exceptions from cleanup hooks, safe direct shutdown boundaries and dependency-aware shutdown ordering.
-- [ ] Consider whether service intervals should eventually be based on elapsed time rather than the number of main loop iterations.
-- [ ] Review CPU usage from the unrestricted main loop once additional services are introduced.
-
-### Code Organization
-
-- [x] Consider moving general string manipulation and numeric conversion utilities out of the logging system. - Completed 12/15/2026
-    - Moved these functions to dedicated Core::String files.
-- [ ] Consider extracting repeated parser diagnostic logging into a dedicated function.
-- [x] Consider separating command-specific types from the general-purpose typing header as the engine grows. - Completed 12/15/2026
-    - Moved types and implementations to ConsoleIO::Command and aligned the source and header directories.
-- [ ] Consider distinct names for mutating and non-mutating trim functions, since overload selection depends on constness.
-- [ ] Periodically review direct standard library header dependencies.
-
-### StringID
-
-- [x] Resolve collisions without terminating the engine. - Completed 12/15/2026
-    - Linear probing reuses identical strings and resolves different strings to distinct IDs; zero is reserved, including during wraparound.
-- [x] Prevent StringID lookup from modifying the registry. - Completed 12/15/2026
-    - `getString()` uses a const non-inserting lookup and returns an empty view for missing IDs.
-- [ ] Consider serialization of original strings or string tables rather than relying on order-dependent resolved IDs.
-- [ ] Revisit registry memory usage and synchronization if larger systems or concurrent registration are introduced.
-
-### Development Utilities
-
-- [x] Exclude hashing experiments from the default build. - Completed 12/15/2026
-    - Added CMake `EXCLUDE_FROM_ALL`.
-- [x] Correct experiment naming, stream formatting and collision-test progress. - Completed 12/15/2026
-    - Corrected the FNV-1a function and menu names, restored decimal formatting, enforced a minimum before calculating the threshold, and continued testing after collisions.
-- [ ] Convert characters to unsigned char before calling `std::tolower()` in the experiment.
-- [ ] Document that the collision counter counts repeated hashes rather than all colliding pairs.
-
-### Testing
-
-- [ ] Consider adding automated tests for the command parser.
-    - Numeric overflow
-    - Missing required arguments
-    - Optional arguments
-    - Lists with and without whitespace
-    - Invalid enum values
-    - Quoted strings
-    - Multiple commands in a single input buffer
-    - Recovery after invalid commands
-- [ ] Consider automated StringID tests for repeated registration, case sensitivity, forced collisions, invalid IDs and wraparound.
-- [ ] Consider automated lifecycle tests for duplicate registration, startup failure, normal and repeated shutdown, and exception-driven cleanup.
-- [ ] Consider floating-point comparison tests for small and large values, infinity and NaN.
-
-## Active TODOs
-
-### Console IO
-
-- [ ] Improve `WindowsConsole::isSpecial()`.
-    - Currently uses a manually defined whitelist of supported characters.
-    - Need a smarter way to distinguish printable characters, control characters, and extended keyboard input.
-    - Avoid needing to manually add characters every time a new console feature requires them.
-
-- [x] **Const string trimming overloads** - Completed 12/14/2026
-    - Previously the const overloads did not return the modified string.
-    - Corrected the non-mutating overloads to return trimmed strings and subsequently moved the utilities into Core::String on 12/15/2026.
-    - Numeric conversion now operates on the supplied text with trimming performed separately where necessary.
-
-### StringID
-- [ ] Add an equality operator (==) that takes a std::string_view.
-
-### Development Workflow
-
-- [ ] Get better about committing more frequently.
-    - Make smaller commits when individual features or meaningful changes are completed.
-    - Avoid accumulating an entire day's worth of unrelated changes into one commit.
-    - Try to maintain daily checkpoints.
-- [ ] Get into the habit of writing dev log entries more consistently.
-    - Record important implementation decisions and things learned.
-    - Don't necessarily wait until everything is finished.
-- [ ] Keep the README updated as implemented systems become more established.
-- [ ] Follow a bounded review workflow.
-    - Initial review, follow-up review, and final verification limited to significant blockers.
-    - Record nonessential improvements under AI Suggestions and update documentation after the checkpoint is complete.
-    - Use completion dates as review acknowledgment.
-
-## Timeline
-
-1. Error messages through the console
-	- Read and Write
-	- Console commands
-2. Rendering
-	- light windows handle servicing
-	- Will use hard coded shapes
-3. Ticking system
-	- Maybe a timer system
-4. Input
-	- Hook this to the Camera
-5. Asset system
-	- Will use a file similar to a .uproject to determine a project root and will use a configured folder name likely "assets" within that root to be the asset root for asset loading.
-	- I also want to treat it as a path env var so that you can add multiple delimeter seperated paths and it will check there as well.
-6. Load shapes for renderer
-7. Collision boxes
-8. Make a platforming "game"?
-	- Have tick for moving platforms and gravity
-	- Have collision
-	- Have rendering and camera
-9. Editor............?
-N. ????????? 
