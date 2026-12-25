@@ -8,6 +8,7 @@ add_executable(engine
 target_link_libraries(engine PRIVATE
     d3d11.lib
     dxgi.lib
+    d3dcompiler.lib
 )
 
 target_include_directories(engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")

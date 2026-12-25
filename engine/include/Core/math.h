@@ -1902,6 +1902,23 @@ namespace Core::Math {
             SRGB toReturn = *this;
             return toReturn.invert();
         }
+
+        static SRGB average(std::span<SRGB> toAvg) {
+            if (toAvg.size() < 1) return SRGB();
+            float newR = 0.0f;
+            float newG = 0.0f;
+            float newB = 0.0f;
+            for (const SRGB& c : toAvg) {
+                newR += c.r();
+                newG += c.g();
+                newB += c.b();
+            }
+            newR /= toAvg.size();
+            newG /= toAvg.size();
+            newB /= toAvg.size();
+
+            return SRGB(newR, newG, newB);
+        }
     };
 
     struct SRGBA {
@@ -2198,6 +2215,12 @@ namespace Core::Math {
         SRGBA getBlendedOver(const SRGBA& background) const {
             SRGBA toReturn = *this;
             return toReturn.blendOver(background);
+        }
+
+        static SRGBA average(std::initializer_list<SRGBA> toAvg) {
+            std::vector<SRGB> extracted(toAvg.size());
+            for (const SRGBA& rgba : toAvg) extracted.push_back(rgba.rgb);
+            return SRGBA(SRGB::average(extracted), 1.0f);
         }
     };
 

@@ -3,6 +3,7 @@
 #include "Core/servicing.h"
 #include "Core/flagSet.h"
 #include "Core/math.h"
+#include "Display/Rendering/geometry.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -19,6 +20,7 @@ namespace Display {
 				enum class ERendererRenderMode {
 					Beg,
 					solidBGFillTest,
+					renderSingleTriangleTest,
 					Unknown
 				};
 
@@ -176,9 +178,40 @@ namespace Display {
 				GPUSmartPointer<GPUDeviceManager> deviceManager;
 				GPUSmartPointer<GPUDeviceFactory> deviceFactory;
 				D3D_FEATURE_LEVEL selectedFeatureLevel;
+				D3D11_VIEWPORT viewPort{
+					.TopLeftX = 0.0f,
+					.TopLeftY = 0.0f,
+					.Width = 0.0f,
+					.Height = 0.0f,
+					.MinDepth = 0.0f,
+					.MaxDepth = 1.0f
+				};
 
 				ERendererRenderMode curMode = ERendererRenderMode::solidBGFillTest;
+
+				// solidBGFillTestVars
 				Core::Math::SRGBA solidBGFillTestColor = Core::Math::LinearColor::Black;
+
+				// renderSingleTriangleTestVars
+				static inline GPUSmartPointer<ID3D11VertexShader> vertShader = nullptr;
+				static inline GPUSmartPointer<ID3D11PixelShader> colorShader = nullptr;
+				static inline GPUSmartPointer<ID3D11InputLayout> vertexInputLayout = nullptr;
+				static inline GPUSmartPointer<ID3D11Buffer> vertexBuffer = nullptr;
+				static inline Geometery::CPUVertex triVerts[3] = {
+					{
+						.location{ -0.5f, -0.5f, 0.5f },
+						.color{ 1.0f, 0.0f, 0.0f, 1.0f }
+					},
+					{
+						.location{ 0.0f, 0.5f, 0.5f },
+						.color{ 0.0f, 1.0f, 0.0f, 1.0f }
+					},
+					{
+						.location{ 0.5f, -0.5f, 0.5f },
+						.color{ 0.0f, 0.0f, 1.0f, 1.0f }
+					}
+				};
+				void updateGPUFromCPUTriVerts();
 			};
 		}
 	}
